@@ -20,6 +20,12 @@ import { decodeHeaderText } from '../utils/headers'
 import { getHWID, getDeviceOS, getOSVersion, getDeviceModel } from '../utils/deviceInfo'
 import { t } from '../utils/i18n'
 import { downloadCustomCss } from '../resolve/theme'
+import { checkAutoRun, disableAutoRun, enableAutoRun } from '../sys/autoRun'
+import {
+  applySubscriptionAppSettings,
+  parseSubscriptionAppSettings,
+  type ParsedSubscriptionAppSetting
+} from './subscriptionAppSettings'
 
 let profileConfig: ProfileConfig // profile.yaml
 
@@ -128,7 +134,7 @@ export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> 
       throw new Error(t('error.duplicateProfile'))
     }
   }
-  const { item: newItem, hwidLimitSupportUrl } = await createProfile(item)
+  const { item: newItem, hwidLimitSupportUrl, appSettings } = await createProfile(item)
   // The download above stays outside the lock, it can take long and changes nothing shared
   await withProfileLock(async () => {
     const config = await getProfileConfig()
@@ -141,12 +147,28 @@ export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> 
       await saveProfileConfig(config)
     }
 
+    let isCurrent = false
     if (!isExisting || !config.current) {
       await switchCurrentProfile(newItem.id)
+      isCurrent = true
     } else if (config.current === newItem.id) {
       await enforceGlobalModeRestriction(newItem.id)
       await applyProfileExpandProxyGroups(newItem.id)
       await patchAppConfig({ customTheme: newItem.customCss || 'default.css' })
+      mainWindow?.webContents.send('appConfigUpdated')
+      isCurrent = true
+    }
+
+    // Windows v1 allowlist: only apply when this profile is (or becomes) current.
+    // Empty appSettings means headers were absent → sticky no-op on AppConfig/autostart.
+    if (isCurrent && appSettings.length > 0) {
+      await applySubscriptionAppSettings(appSettings, {
+        getAppConfig,
+        patchAppConfig,
+        checkAutoRun,
+        enableAutoRun,
+        disableAutoRun
+      })
       mainWindow?.webContents.send('appConfigUpdated')
     }
   })
@@ -259,9 +281,14 @@ async function downloadLogoAsBase64(
 // HWID limit while updating an existing subscription; the profile is still updated in that case.
 export async function createProfile(
   item: Partial<ProfileItem>
-): Promise<{ item: ProfileItem; hwidLimitSupportUrl?: string }> {
+): Promise<{
+  item: ProfileItem
+  hwidLimitSupportUrl?: string
+  appSettings: ParsedSubscriptionAppSetting[]
+}> {
   const id = item.id || new Date().getTime().toString(16)
   let hwidLimitSupportUrl: string | undefined
+  let appSettings: ParsedSubscriptionAppSetting[] = []
   const newItem = {
     id,
     name: item.name || (item.type === 'remote' ? 'Remote File' : 'Local File'),
@@ -412,6 +439,8 @@ export async function createProfile(
       if (expandProxyGroupsKey) {
         newItem.expandProxyGroups = String(headers[expandProxyGroupsKey]).toLowerCase() !== 'false'
       }
+      // Option C allowlist (autostart / silent-start / advanced-tray-menu). Sticky when absent.
+      appSettings = parseSubscriptionAppSettings(headers as Record<string, unknown>)
       const pingDisplayKey = Object.keys(headers).find((k) =>
         k.toLowerCase().endsWith('ping-display')
       )
@@ -460,7 +489,7 @@ export async function createProfile(
       break
     }
   }
-  return { item: newItem, hwidLimitSupportUrl }
+  return { item: newItem, hwidLimitSupportUrl, appSettings }
 }
 
 function verifyProfileStr(data: string): void {
