@@ -1,11 +1,15 @@
 /**
- * Option C allowlist: subscription response headers → machine-global app settings.
+ * Option C allowlist: subscription response headers → app / profile flags.
  *
- * Policy (Windows v1, these three only):
+ * Machine-global AppConfig (Windows v1, these three):
  * - Header absent → leave current AppConfig / autostart alone (do not invent values).
  * - Header present with strict true/false → apply.
  * - Header disappears on a later refresh → keep last applied (sticky); callers simply
  *   omit the entry when the header is missing, so apply is a no-op.
+ *
+ * Profile-scoped flags (edit-profile-file):
+ * - Same true/false grammar and sticky-when-absent policy, stored on ProfileItem.
+ * - Default (never seen): hidden / falsey — UI must not invent true.
  */
 
 export const SUBSCRIPTION_APP_SETTING_HEADERS = [
@@ -13,6 +17,11 @@ export const SUBSCRIPTION_APP_SETTING_HEADERS = [
   'silent-start',
   'advanced-tray-menu'
 ] as const
+
+/** Profile-scoped allowlist (not AppConfig). Clash-style kebab like the Windows v1 set. */
+export const SUBSCRIPTION_PROFILE_FLAG_HEADERS = ['edit-profile-file'] as const
+
+export type SubscriptionProfileFlagHeader = (typeof SUBSCRIPTION_PROFILE_FLAG_HEADERS)[number]
 
 export type SubscriptionAppSettingHeader = (typeof SUBSCRIPTION_APP_SETTING_HEADERS)[number]
 
@@ -62,6 +71,21 @@ export function parseSubscriptionAppSettings(
     parsed.push({ header, value })
   }
   return parsed
+}
+
+/**
+ * Parse `edit-profile-file` for a profile.
+ * Present + valid true/false → that value; absent or invalid → keep `previous` (sticky).
+ */
+export function parseEditProfileFileHeader(
+  headers: Record<string, unknown>,
+  previous?: boolean
+): boolean | undefined {
+  const raw = findHeaderBySuffix(headers, 'edit-profile-file')
+  if (raw === undefined) return previous
+  const value = parseStrictBooleanHeader(raw)
+  if (value === undefined) return previous
+  return value
 }
 
 /**

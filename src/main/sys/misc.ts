@@ -1,5 +1,5 @@
 import { exec, execFile, execSync, spawn } from 'child_process'
-import { app, dialog, nativeTheme, shell } from 'electron'
+import { app, dialog, nativeTheme } from 'electron'
 import { readFile } from 'fs/promises'
 import path from 'path'
 import { promisify } from 'util'
@@ -7,7 +7,6 @@ import {
   dataDir,
   exePath,
   mihomoCorePath,
-  profilePath,
   resourcesDir,
   resourcesFilesDir,
   taskDir
@@ -25,10 +24,6 @@ export function getFilePath(ext: string[]): string[] | undefined {
 
 export async function readTextFile(filePath: string): Promise<string> {
   return await readFile(filePath, 'utf8')
-}
-
-export function openFile(id: string): void {
-  shell.openPath(profilePath(id))
 }
 
 export async function openUWPTool(): Promise<void> {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   applySubscriptionAppSettings,
+  parseEditProfileFileHeader,
   parseStrictBooleanHeader,
   parseSubscriptionAppSettings,
   type SubscriptionAppSettingsDeps
@@ -172,5 +173,40 @@ describe('applySubscriptionAppSettings', () => {
     assert.equal(deps.state.useCustomTrayMenu, true)
     assert.equal(deps.state.enableCalls, 1)
     assert.equal(deps.state.disableCalls, 0)
+  })
+})
+
+describe('parseEditProfileFileHeader', () => {
+  it('defaults hidden when never seen and header absent', () => {
+    assert.equal(parseEditProfileFileHeader({}), undefined)
+    assert.equal(parseEditProfileFileHeader({ 'other-header': 'true' }), undefined)
+  })
+
+  it('applies true/false when present (suffix-tolerant)', () => {
+    assert.equal(parseEditProfileFileHeader({ 'edit-profile-file': 'true' }), true)
+    assert.equal(parseEditProfileFileHeader({ 'x-edit-profile-file': 'FALSE' }), false)
+    assert.equal(parseEditProfileFileHeader({ 'cdn-edit-profile-file': ' True ' }), true)
+  })
+
+  it('keeps previous when header disappears (sticky)', () => {
+    assert.equal(parseEditProfileFileHeader({}, true), true)
+    assert.equal(parseEditProfileFileHeader({}, false), false)
+    assert.equal(
+      parseEditProfileFileHeader({ 'global-mode': 'false' }, true),
+      true
+    )
+  })
+
+  it('invalid values leave previous sticky', () => {
+    assert.equal(parseEditProfileFileHeader({ 'edit-profile-file': 'yes' }, true), true)
+    assert.equal(parseEditProfileFileHeader({ 'edit-profile-file': '1' }, false), false)
+    assert.equal(parseEditProfileFileHeader({ 'edit-profile-file': '' }), undefined)
+  })
+
+  it('present false after previous true disables', () => {
+    assert.equal(
+      parseEditProfileFileHeader({ 'edit-profile-file': 'false' }, true),
+      false
+    )
   })
 })

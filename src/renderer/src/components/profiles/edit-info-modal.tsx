@@ -272,15 +272,6 @@ const EditInfoModal: React.FC<Props> = (props) => {
                 </SettingItem>
                 {!isLocal && (
                   <>
-                    <SettingItem title={t('profile.customUA')}>
-                      <Input
-                        className="h-8"
-                        value={values.ua ?? ''}
-                        onChange={(e) =>
-                          setValues({ ...values, ua: e.target.value.trim() || undefined })
-                        }
-                      />
-                    </SettingItem>
                     <SettingItem title={t('profile.verifyFormat')}>
                       <Switch
                         checked={values.verify ?? true}
@@ -358,15 +349,6 @@ const EditInfoModal: React.FC<Props> = (props) => {
             {/* Remote settings */}
             {values.type === 'remote' && (
               <div className="rounded-xl border border-stroke/50 bg-accent/20 p-3 flex flex-col gap-2">
-                <SettingItem title={t('profile.customUA')}>
-                  <Input
-                    className="h-8"
-                    value={values.ua ?? ''}
-                    onChange={(e) =>
-                      setValues({ ...values, ua: e.target.value.trim() || undefined })
-                    }
-                  />
-                </SettingItem>
                 <SettingItem title={t('profile.verifyFormat')}>
                   <Switch
                     checked={values.verify ?? true}
