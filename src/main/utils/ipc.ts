@@ -356,13 +356,21 @@ export function registerIpcMainHandlers(): void {
     const { buildRestartAsAdminPlan, spawnRestartAsAdminPowerShell } = await import(
       './restartAsAdmin'
     )
+    const { mergeDeferredDeepLinkIntoArgv, peekDeferredInstallConfigDeepLink } = await import(
+      './deferredInstallConfig'
+    )
     // Relaunching only after this instance is gone keeps the elevated one from losing the
     // single-instance lock to it. If the UAC prompt is dismissed (users without admin rights
     // get a credential prompt they cannot answer), come back unelevated instead of vanishing.
+    // Carry a deferred install-config URL so import can run after elevated (or declined) relaunch.
+    const argv = mergeDeferredDeepLinkIntoArgv(
+      process.argv.slice(1),
+      peekDeferredInstallConfigDeepLink()
+    )
     const { script } = buildRestartAsAdminPlan({
       pid: process.pid,
       exePath: process.execPath,
-      argv: process.argv.slice(1)
+      argv
     })
     // The attempt itself clears a previous refusal; a dismissed prompt records it again.
     await patchAppConfig({ elevationDeclined: false }).catch(() => {})

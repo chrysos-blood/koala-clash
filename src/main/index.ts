@@ -23,6 +23,12 @@ import { exePath, logPath, taskDir } from './utils/dirs'
 import { showFloatingWindow } from './resolve/floatingWindow'
 import { getAppConfigSync } from './config/app'
 import { declineElevation, ELEVATION_DECLINED_ARG } from './utils/elevation'
+import {
+  deferInstallConfigDeepLink,
+  isInstallConfigDeepLink,
+  shouldDeferInstallConfig,
+  takeDeferredInstallConfigDeepLink
+} from './utils/deferredInstallConfig'
 import { t } from './utils/i18n'
 import { decodeHeaderText } from './utils/headers'
 
@@ -32,7 +38,12 @@ export let mainWindow: BrowserWindow | null = null
 export let needsFirstRunAdmin = false
 
 export function setNeedsFirstRunAdmin(value: boolean): void {
+  const wasActive = needsFirstRunAdmin
   needsFirstRunAdmin = value
+  // Continue-without-admin: run any install-config that arrived during the gate.
+  if (wasActive && !value) {
+    void flushDeferredInstallConfigDeepLink()
+  }
 }
 
 /**
@@ -406,6 +417,13 @@ app.whenReady().then(async () => {
   })
 })
 
+async function flushDeferredInstallConfigDeepLink(): Promise<void> {
+  const url = takeDeferredInstallConfigDeepLink()
+  if (url) {
+    await handleDeepLink(url)
+  }
+}
+
 async function handleDeepLink(url: string): Promise<void> {
   if (
     !url.startsWith('clash://') &&
@@ -417,6 +435,11 @@ async function handleDeepLink(url: string): Promise<void> {
   const urlObj = new URL(url)
   switch (urlObj.host) {
     case 'install-config': {
+      // Admin confirm + import confirm stacked together blocks both flows.
+      if (shouldDeferInstallConfig(needsFirstRunAdmin) && isInstallConfigDeepLink(url)) {
+        deferInstallConfigDeepLink(url)
+        return
+      }
       try {
         const profileUrl = urlObj.searchParams.get('url')
         const profileName = urlObj.searchParams.get('name')
