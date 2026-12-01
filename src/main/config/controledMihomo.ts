@@ -1,12 +1,14 @@
 import { controledMihomoConfigPath } from '../utils/dirs'
-import { readFile, writeFile } from 'fs/promises'
+import { readFile } from 'fs/promises'
 import { parseYaml, stringifyYaml } from '../utils/yaml'
 import { generateProfile } from '../core/factory'
 import { getAppConfig } from './app'
 import { defaultControledMihomoConfig } from '../utils/template'
 import { deepMerge } from '../utils/merge'
+import { safeWriteTextFile } from '../utils/safeWriteFile'
 
 let controledMihomoConfig: Partial<MihomoConfig> // mihomo.yaml
+let writePromise: Promise<void> = Promise.resolve()
 
 export async function getControledMihomoConfig(force = false): Promise<Partial<MihomoConfig>> {
   if (force || !controledMihomoConfig) {
@@ -19,6 +21,16 @@ export async function getControledMihomoConfig(force = false): Promise<Partial<M
 }
 
 export async function patchControledMihomoConfig(patch: Partial<MihomoConfig>): Promise<void> {
+  // Serialize patches so concurrent TUN/proxy toggles cannot interleave merges/writes.
+  const previousPromise = writePromise
+  writePromise = (async () => {
+    await previousPromise
+    await patchControledMihomoConfigUnlocked(patch)
+  })()
+  await writePromise
+}
+
+async function patchControledMihomoConfigUnlocked(patch: Partial<MihomoConfig>): Promise<void> {
   await getControledMihomoConfig()
   const previousTunEnabled = controledMihomoConfig.tun?.enable ?? false
   const patchToMerge = JSON.parse(JSON.stringify(patch)) as Partial<MihomoConfig>
@@ -65,7 +77,8 @@ export async function patchControledMihomoConfig(patch: Partial<MihomoConfig>): 
   }
   controledMihomoConfig = deepMerge(controledMihomoConfig, patchToMerge)
   const { logLevel } = await generateProfile()
-  await writeFile(controledMihomoConfigPath(), stringifyYaml(controledMihomoConfig), 'utf-8')
+  // tun.enable lives here — use the same atomic writer as config.yaml (proxyMode).
+  await safeWriteTextFile(controledMihomoConfigPath(), stringifyYaml(controledMihomoConfig))
 
   const currentTunEnabled = controledMihomoConfig.tun?.enable ?? false
   if (currentTunEnabled !== previousTunEnabled) {
