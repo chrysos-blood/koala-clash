@@ -16,7 +16,6 @@ import EditRulesModal from './edit-rules-modal'
 import EditInfoModal from './edit-info-modal'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { openFile } from '@renderer/utils/ipc'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,7 +32,6 @@ import {
   EllipsisVertical,
   ExternalLink,
   FileText,
-  FolderOpen,
   HeadsetIcon,
   InfinityIcon,
   ListTree,
@@ -143,32 +141,28 @@ const ProfileItem: React.FC<Props> = (props) => {
         variant: 'default'
       })
     }
-    list.push(
-      {
-        key: 'edit-info',
-        label: t('profile.editInfo'),
-        icon: <Pencil />,
-        showDivider: false,
-        variant: 'default'
-      },
-      {
+    list.push({
+      key: 'edit-info',
+      label: t('profile.editInfo'),
+      icon: <Pencil />,
+      showDivider: false,
+      variant: 'default'
+    })
+    // Shown only when subscription sent edit-profile-file: true (sticky on the profile).
+    if (info.editProfileFile === true) {
+      list.push({
         key: 'edit-file',
         label: t('profile.editFile'),
         icon: <FileText />,
         showDivider: false,
         variant: 'default'
-      },
+      })
+    }
+    list.push(
       {
         key: 'edit-rules',
         label: t('profile.editRule'),
         icon: <ListTree />,
-        showDivider: false,
-        variant: 'default'
-      },
-      {
-        key: 'open-file',
-        label: t('profile.openFile'),
-        icon: <FolderOpen />,
         showDivider: true,
         variant: 'default'
       },
@@ -204,10 +198,6 @@ const ProfileItem: React.FC<Props> = (props) => {
       }
       case 'edit-rules': {
         setOpenRulesEditor(true)
-        break
-      }
-      case 'open-file': {
-        openFile(info.id)
         break
       }
       case 'delete': {

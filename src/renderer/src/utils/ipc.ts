@@ -455,10 +455,6 @@ export async function showContextMenu(): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('showContextMenu'))
 }
 
-export async function openFile(id: string): Promise<void> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('openFile', id))
-}
-
 export async function openDevTools(): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('openDevTools'))
 }
@@ -469,10 +465,6 @@ export async function resetAppConfig(): Promise<void> {
 
 export async function createHeapSnapshot(): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('createHeapSnapshot'))
-}
-
-export async function getUserAgent(): Promise<string> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getUserAgent'))
 }
 
 export async function getAppName(appPath: string): Promise<string> {

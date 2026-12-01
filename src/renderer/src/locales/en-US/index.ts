@@ -450,8 +450,6 @@ export default {
     restartForGPUChange:
       'Modifying GPU acceleration settings requires restarting the application to take effect',
     editInfo: 'Edit Info',
-    editFile: 'Edit File',
-    openFile: 'Open File',
     execLog: 'Execution Log',
     versionReady: 'version ready',
     goToDownload: 'Go to download',
@@ -764,7 +762,6 @@ export default {
       visualMode: 'Visual Editor',
       invalidYaml: 'Invalid YAML'
     },
-    openFile: 'Open File',
     delete: 'Delete',
     confirmDeleteProfile: 'Confirm Delete Profile?',
     name: 'Name',
@@ -775,13 +772,11 @@ export default {
     homepage: 'Homepage',
     support: 'Support',
     showDate: 'Show Date',
-    subscriptionUA: 'Subscription User Agent',
     dateUpdated: 'Updated time',
     dateExpired: 'Expiration time',
     separateWorkDir: 'Separate Work Directory per Profile',
     separateWorkDirHelp:
       'When enabled, avoids conflicts when different profiles share the same proxy group name',
-    defaultUserAgent: 'Default: {{value}}',
     confirmDiscardTitle: 'Discard changes?',
     unsavedChanges: 'You have unsaved changes. Are you sure you want to discard them?',
     discardChanges: 'Discard changes',
@@ -800,7 +795,6 @@ export default {
     editSubscriptionNoticeSuffix: ' instead.',
     showChanges: 'Show changes',
     certificateFingerprint: 'Certificate Fingerprint',
-    customUA: 'Custom UA',
     verifyFormat: 'Verify subscription format',
     useProxyUpdate: 'Update via proxy',
     autoUpdate: 'Auto update',

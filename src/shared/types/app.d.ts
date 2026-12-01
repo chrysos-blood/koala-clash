@@ -125,7 +125,6 @@ interface ProfileItem {
   type: 'remote' | 'local'
   name: string
   url?: string // remote
-  ua?: string // remote
   file?: string // local
   verify?: boolean // remote
   interval?: number
@@ -144,6 +143,8 @@ interface ProfileItem {
   // from the `ping-display` header; while set it replaces the app setting of the same name
   pingDisplay?: PingDisplay
   customCss?: string
+  // from `edit-profile-file` (true/false); sticky when the header disappears; default hidden
+  editProfileFile?: boolean
 }
 
 interface SubscriptionUserInfo {

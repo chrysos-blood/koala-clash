@@ -23,6 +23,7 @@ import { downloadCustomCss } from '../resolve/theme'
 import { checkAutoRun, disableAutoRun, enableAutoRun } from '../sys/autoRun'
 import {
   applySubscriptionAppSettings,
+  parseEditProfileFileHeader,
   parseSubscriptionAppSettings,
   type ParsedSubscriptionAppSetting
 } from './subscriptionAppSettings'
@@ -289,17 +290,19 @@ export async function createProfile(
   const id = item.id || new Date().getTime().toString(16)
   let hwidLimitSupportUrl: string | undefined
   let appSettings: ParsedSubscriptionAppSetting[] = []
+  const existingProfile = await getProfileItem(id)
   const newItem = {
     id,
     name: item.name || (item.type === 'remote' ? 'Remote File' : 'Local File'),
     type: item.type,
     url: item.url,
-    ua: item.ua,
     verify: item.verify ?? true,
     autoUpdate: item.autoUpdate ?? true,
     interval: item.interval || 0,
     useProxy: item.useProxy || false,
-    updated: new Date().getTime()
+    updated: new Date().getTime(),
+    // Sticky profile flag; refreshed below when response headers are present.
+    editProfileFile: existingProfile?.editProfileFile ?? item.editProfileFile
   } as ProfileItem
   switch (newItem.type) {
     case 'remote': {
@@ -316,7 +319,7 @@ export async function createProfile(
               proxy: { protocol: 'http', host: '127.0.0.1', port: mixedPort }
             }),
           headers: {
-            'User-Agent': newItem.ua || (await getUserAgent()),
+            'User-Agent': await getUserAgent(),
             'x-hwid': getHWID(),
             'x-device-os': getDeviceOS(),
             'x-ver-os': getOSVersion(),
@@ -441,6 +444,11 @@ export async function createProfile(
       }
       // Option C allowlist (autostart / silent-start / advanced-tray-menu). Sticky when absent.
       appSettings = parseSubscriptionAppSettings(headers as Record<string, unknown>)
+      // Profile-scoped: show «Редактировать файл» only when allowlisted header says so (sticky).
+      newItem.editProfileFile = parseEditProfileFileHeader(
+        headers as Record<string, unknown>,
+        newItem.editProfileFile
+      )
       const pingDisplayKey = Object.keys(headers).find((k) =>
         k.toLowerCase().endsWith('ping-display')
       )
@@ -463,7 +471,6 @@ export async function createProfile(
             newItem.useProxy && mixedPort
               ? { protocol: 'http', host: '127.0.0.1', port: mixedPort }
               : undefined
-          const existingProfile = await getProfileItem(id)
           newItem.customCss = await downloadCustomCss(cssUrl, proxyConfig, existingProfile?.customCss)
         } catch {
           // ignore css download failure
