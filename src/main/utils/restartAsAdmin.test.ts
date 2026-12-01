@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { ELEVATION_DECLINED_ARG } from './elevationArgs'
-import { buildRestartAsAdminPlan, buildRestartAsAdminSpawnPlan } from './restartAsAdmin'
+import {
+  buildHiddenPowerShellArgs,
+  buildRestartAsAdminPlan,
+  buildRestartAsAdminSpawnPlan,
+  buildRestartAsAdminVbsContent,
+  encodeRestartAsAdminScript
+} from './restartAsAdmin'
 
 describe('buildRestartAsAdminPlan', () => {
   it('keeps try/catch as one statement (no semicolon between them)', () => {
@@ -42,27 +48,62 @@ describe('buildRestartAsAdminPlan', () => {
   })
 })
 
-describe('buildRestartAsAdminSpawnPlan', () => {
-  it('uses cmd start /b + EncodedCommand so PowerShell is not DETACHED_PROCESS', () => {
+describe('hidden elevate trampoline', () => {
+  it('builds PowerShell args with WindowStyle Hidden and EncodedCommand', () => {
     const { script } = buildRestartAsAdminPlan({
       pid: 99,
       exePath: String.raw`C:\Program Files\Koala Clash\Koala Clash.exe`,
       argv: []
     })
-    const plan = buildRestartAsAdminSpawnPlan(script)
-    assert.equal(plan.command, 'cmd.exe')
-    assert.deepEqual(plan.args.slice(0, 3), ['/d', '/s', '/c'])
-    assert.match(plan.args[3] ?? '', /start "" \/b powershell\.exe/)
-    assert.match(plan.args[3] ?? '', /-EncodedCommand [A-Za-z0-9+/=]+/)
-    assert.equal(plan.options.detached, true)
-    assert.equal(plan.options.stdio, 'ignore')
-    assert.equal(plan.options.windowsHide, true)
-    assert.equal(plan.options.windowsVerbatimArguments, true)
+    const encoded = encodeRestartAsAdminScript(script)
+    const args = buildHiddenPowerShellArgs(encoded)
+    assert.deepEqual(args.slice(0, 5), [
+      '-NoProfile',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-WindowStyle',
+      'Hidden'
+    ])
+    assert.equal(args[5], '-EncodedCommand')
+    assert.equal(args[6], encoded)
 
-    const encoded = (plan.args[3] ?? '').match(/-EncodedCommand ([A-Za-z0-9+/=]+)/)?.[1]
-    assert.ok(encoded)
     const decoded = Buffer.from(encoded, 'base64').toString('utf16le')
     assert.match(decoded, /Wait-Process -Id 99/)
     assert.match(decoded, /-Verb RunAs/)
+  })
+
+  it('builds VBS Run style 0 (no console) wrapping the hidden PowerShell command', () => {
+    const { script } = buildRestartAsAdminPlan({
+      pid: 42,
+      exePath: String.raw`C:\Program Files\Koala Clash\Koala Clash.exe`,
+      argv: ['koala-clash://install-config?url=https://example.com']
+    })
+    const encoded = encodeRestartAsAdminScript(script)
+    const vbs = buildRestartAsAdminVbsContent(encoded)
+
+    assert.match(vbs, /CreateObject\("WScript\.Shell"\)\.Run /)
+    assert.match(vbs, /, 0, False/)
+    assert.match(vbs, /-WindowStyle/)
+    assert.match(vbs, /Hidden/)
+    assert.match(vbs, /-EncodedCommand/)
+    assert.ok(vbs.includes(encoded))
+
+    const decoded = Buffer.from(encoded, 'base64').toString('utf16le')
+    assert.match(decoded, /Wait-Process -Id 42/)
+    assert.match(decoded, /-Verb RunAs/)
+    assert.match(decoded, /install-config/)
+  })
+
+  it('spawns wscript //B //Nologo with detached hidden options (not cmd/powershell)', () => {
+    const plan = buildRestartAsAdminSpawnPlan(String.raw`C:\Users\Ruslan\AppData\Local\Temp\elevate.vbs`)
+    assert.equal(plan.command, 'wscript.exe')
+    assert.deepEqual(plan.args, [
+      '//B',
+      '//Nologo',
+      String.raw`C:\Users\Ruslan\AppData\Local\Temp\elevate.vbs`
+    ])
+    assert.equal(plan.options.detached, true)
+    assert.equal(plan.options.stdio, 'ignore')
+    assert.equal(plan.options.windowsHide, true)
   })
 })

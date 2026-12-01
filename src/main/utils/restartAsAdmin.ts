@@ -1,4 +1,7 @@
 import { spawn, type SpawnOptions } from 'child_process'
+import { writeFileSync } from 'fs'
+import os from 'os'
+import path from 'path'
 import { ELEVATION_DECLINED_ARG } from './elevationArgs'
 
 export type RestartAsAdminPlan = {
@@ -48,32 +51,62 @@ export function buildRestartAsAdminPlan(options: {
   return { script }
 }
 
+/** UTF-16LE base64 payload for powershell.exe -EncodedCommand */
+export function encodeRestartAsAdminScript(script: string): string {
+  return Buffer.from(script, 'utf16le').toString('base64')
+}
+
 /**
- * Windows PowerShell exits immediately when spawned with `detached: true` +
- * `stdio: 'ignore'` (no console / DETACHED_PROCESS). Route through `cmd /c start /b`
- * and `-EncodedCommand` so the waiter survives `app.quit()` and can show UAC.
+ * Hidden PowerShell argv (no console flash). Kept as a pure helper for tests.
+ * -WindowStyle Hidden alone is not enough when started via `cmd start` on some hosts;
+ * the VBS Run style-0 trampoline is what actually suppresses the window.
  */
-export function buildRestartAsAdminSpawnPlan(script: string): RestartAsAdminSpawnPlan {
-  const encoded = Buffer.from(script, 'utf16le').toString('base64')
+export function buildHiddenPowerShellArgs(encodedCommand: string): string[] {
+  return [
+    '-NoProfile',
+    '-ExecutionPolicy',
+    'Bypass',
+    '-WindowStyle',
+    'Hidden',
+    '-EncodedCommand',
+    encodedCommand
+  ]
+}
+
+/**
+ * VBScript that starts the elevate waiter with WScript.Shell.Run style 0 (completely
+ * hidden). Avoids the blank console that `cmd /c start /b powershell` still shows.
+ */
+export function buildRestartAsAdminVbsContent(encodedCommand: string): string {
+  const args = buildHiddenPowerShellArgs(encodedCommand)
+  // EncodedCommand is base64 ([A-Za-z0-9+/=]) so this command line needs no extra quoting.
+  const commandLine = ['powershell.exe', ...args].join(' ')
+  const vbsStringLiteral = `"${commandLine.replace(/"/g, '""')}"`
+  return `CreateObject("WScript.Shell").Run ${vbsStringLiteral}, 0, False\r\n`
+}
+
+/**
+ * Spawn plan for the VBS trampoline. `wscript` is a GUI subsystem process, so
+ * `detached` + `stdio: 'ignore'` does not self-exit the way console PowerShell did.
+ */
+export function buildRestartAsAdminSpawnPlan(vbsPath: string): RestartAsAdminSpawnPlan {
   return {
-    command: 'cmd.exe',
-    args: [
-      '/d',
-      '/s',
-      '/c',
-      `start "" /b powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}`
-    ],
+    command: 'wscript.exe',
+    args: ['//B', '//Nologo', vbsPath],
     options: {
       detached: true,
       stdio: 'ignore',
-      windowsHide: true,
-      windowsVerbatimArguments: true
+      windowsHide: true
     }
   }
 }
 
-/** Spawn detached PowerShell for the elevate-after-exit plan (Windows only). */
+/** Write the VBS trampoline and spawn it detached (Windows only). */
 export function spawnRestartAsAdminPowerShell(script: string): void {
-  const plan = buildRestartAsAdminSpawnPlan(script)
+  const encoded = encodeRestartAsAdminScript(script)
+  const vbs = buildRestartAsAdminVbsContent(encoded)
+  const vbsPath = path.join(os.tmpdir(), `koala-clash-elevate-${process.pid}.vbs`)
+  writeFileSync(vbsPath, vbs, 'ascii')
+  const plan = buildRestartAsAdminSpawnPlan(vbsPath)
   spawn(plan.command, plan.args, plan.options).unref()
 }
