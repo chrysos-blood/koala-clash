@@ -631,7 +631,9 @@ export default {
       quitApp: '退出应用',
       mihomoVersion: 'Mihomo 版本',
       mihomoSettings: '内核设置',
-      appVersion: '应用版本'
+      appVersion: '应用版本',
+      releaseChannelPrerelease: 'Pre-release',
+      releaseChannelLatest: 'Latest'
     },
     sider: {
       title: '侧边栏配置',

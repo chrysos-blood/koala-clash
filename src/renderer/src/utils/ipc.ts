@@ -367,6 +367,10 @@ export async function cancelUpdate(): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('cancelUpdate'))
 }
 
+export async function getAppReleaseChannel(): Promise<'prerelease' | 'latest' | 'unknown'> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getAppReleaseChannel'))
+}
+
 export async function getVersion(): Promise<string> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getVersion'))
 }

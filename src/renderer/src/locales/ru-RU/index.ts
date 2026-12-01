@@ -572,7 +572,9 @@ export default {
       quitApp: 'Выйти из приложения',
       mihomoVersion: 'Версия Mihomo',
       mihomoSettings: 'Настройки ядра',
-      appVersion: 'Версия приложения'
+      appVersion: 'Версия приложения',
+      releaseChannelPrerelease: 'Pre-release',
+      releaseChannelLatest: 'Latest'
     },
     sider: {
       title: 'Настройка боковой панели',
