@@ -1,9 +1,15 @@
-import { spawn } from 'child_process'
+import { spawn, type SpawnOptions } from 'child_process'
 import { ELEVATION_DECLINED_ARG } from './elevationArgs'
 
 export type RestartAsAdminPlan = {
   /** PowerShell script run after this process exits */
   script: string
+}
+
+export type RestartAsAdminSpawnPlan = {
+  command: string
+  args: string[]
+  options: SpawnOptions
 }
 
 function quotePowerShell(value: string): string {
@@ -14,7 +20,7 @@ function quotePowerShell(value: string): string {
  * Build the PowerShell that relaunches the app elevated after this PID exits.
  *
  * Important: `try` / `catch` must NOT be separated by `;` — that is a PowerShell
- * parse error, so RunAs never runs and the app simply closes (the observed bug).
+ * parse error, so RunAs never runs and the app simply closes.
  */
 export function buildRestartAsAdminPlan(options: {
   pid: number
@@ -42,11 +48,32 @@ export function buildRestartAsAdminPlan(options: {
   return { script }
 }
 
+/**
+ * Windows PowerShell exits immediately when spawned with `detached: true` +
+ * `stdio: 'ignore'` (no console / DETACHED_PROCESS). Route through `cmd /c start /b`
+ * and `-EncodedCommand` so the waiter survives `app.quit()` and can show UAC.
+ */
+export function buildRestartAsAdminSpawnPlan(script: string): RestartAsAdminSpawnPlan {
+  const encoded = Buffer.from(script, 'utf16le').toString('base64')
+  return {
+    command: 'cmd.exe',
+    args: [
+      '/d',
+      '/s',
+      '/c',
+      `start "" /b powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}`
+    ],
+    options: {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      windowsVerbatimArguments: true
+    }
+  }
+}
+
 /** Spawn detached PowerShell for the elevate-after-exit plan (Windows only). */
 export function spawnRestartAsAdminPowerShell(script: string): void {
-  spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], {
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: true
-  }).unref()
+  const plan = buildRestartAsAdminSpawnPlan(script)
+  spawn(plan.command, plan.args, plan.options).unref()
 }
