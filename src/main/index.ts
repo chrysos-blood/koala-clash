@@ -2,7 +2,7 @@ import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import { registerIpcMainHandlers } from './utils/ipc'
 import windowStateKeeper from 'electron-window-state'
 import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, powerMonitor, shell } from 'electron'
-import { addProfileItem, getAppConfig, patchControledMihomoConfig } from './config'
+import { addProfileItem, getAppConfig, getProfileConfig, patchControledMihomoConfig } from './config'
 import { quitWithoutCore, startCore, stopCore } from './core/manager'
 import { setMihomoConnectionsWanted } from './core/mihomoApi'
 import { debounce } from './utils/debounce'
@@ -29,6 +29,12 @@ import {
   shouldDeferInstallConfig,
   takeDeferredInstallConfigDeepLink
 } from './utils/deferredInstallConfig'
+import {
+  extractInstallConfigProfileUrl,
+  prepareElevateTaskHandoffArgs,
+  shouldShowInstallConfigConfirm,
+  takePendingInstallConfigDeepLink
+} from './utils/installConfigDeepLink'
 import { t } from './utils/i18n'
 import { decodeHeaderText } from './utils/headers'
 
@@ -125,11 +131,12 @@ if (
     createElevateTaskSync()
   } catch (createError) {
     try {
-      if (process.argv.slice(1).length > 0) {
-        writeFileSync(path.join(taskDir(), 'param.txt'), process.argv.slice(1).join(' '))
-      } else {
-        writeFileSync(path.join(taskDir(), 'param.txt'), 'empty')
-      }
+      // Keep protocol deep links out of param.txt: the logon launcher re-injects that
+      // file on every boot. Park install-config in a one-shot pending file instead.
+      writeFileSync(
+        path.join(taskDir(), 'param.txt'),
+        prepareElevateTaskHandoffArgs(taskDir(), process.argv.slice(1))
+      )
       if (!existsSync(path.join(taskDir(), 'koala-clash-run.exe'))) {
         throw new Error('koala-clash-run.exe not found')
       } else {
@@ -363,6 +370,13 @@ app.whenReady().then(async () => {
     } catch {
       // ignore
     }
+    // Elevate handoff parks install-config here so autostart cannot replay param.txt.
+    if (!pendingDeepLink) {
+      pendingDeepLink = takePendingInstallConfigDeepLink(taskDir())
+    } else {
+      // Argv already carried the link; drop any stale one-shot file.
+      takePendingInstallConfigDeepLink(taskDir())
+    }
   }
 
   const createWindowPromise = createWindow(appConfig)
@@ -441,10 +455,21 @@ async function handleDeepLink(url: string): Promise<void> {
         return
       }
       try {
-        const profileUrl = urlObj.searchParams.get('url')
+        const profileUrl = extractInstallConfigProfileUrl(url) ?? urlObj.searchParams.get('url')
         const profileName = urlObj.searchParams.get('name')
         if (!profileUrl) {
           throw new Error(t('error.missingUrlParam'))
+        }
+
+        // Stale elevate/autostart replay must not break silentStart for an existing sub.
+        const { items } = await getProfileConfig()
+        if (
+          !shouldShowInstallConfigConfirm({
+            profileUrl,
+            existingItems: items
+          })
+        ) {
+          return
         }
 
         const confirmed = await showProfileInstallConfirm(profileUrl, profileName)
