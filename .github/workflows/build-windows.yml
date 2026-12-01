@@ -1,6 +1,9 @@
 # Windows-only package build for feature-branch testing.
-# The main Build workflow is workflow_dispatch-only and also publishes a pre-release;
-# this job only uploads installer/portable artifacts (no release/tag side effects).
+# Uploads NSIS/7z as workflow artifacts only — never creates tags or GitHub Releases.
+# Tester-facing Pre-release / Latest channels are published by Build (build.yml):
+#   channel=pre  → rolling tag `pre-release` (prerelease, not Latest)
+#   channel=stable + version → versioned Latest release
+# See docs/release-channels.md.
 name: Build Windows
 
 on:

@@ -96,6 +96,15 @@ pnpm build:linux deb --x64
 - **macOS**: `.pkg`
 - **Linux**: `.deb`, `.rpm`, `.pkg.tar.xz` (pacman)
 
+### Release channels
+
+| Channel | How | GitHub |
+|---------|-----|--------|
+| **Pre-release** (test) | Actions → **Build** → `channel=pre` (+ optional `version`, e.g. `1.6.2`) | Versioned or rolling Pre-release; never Latest |
+| **Latest** (stable) | Actions → **Build** → `channel=stable` + `version`, or promote an existing Pre-release | [Latest](https://github.com/chrysos-blood/koala-clash/releases/latest) |
+
+`Build Windows` uploads CI artifacts only (no release). Details: [docs/release-channels.md](./docs/release-channels.md).
+
 ### NixOS
 
 Koala Clash isn't packaged in nixpkgs, but there's a community-maintained flake: [koala-clash-nix](https://github.com/endotrizine/koala-clash-nix). It provides a package and a NixOS module with TUN mode support out of the box (no root required).

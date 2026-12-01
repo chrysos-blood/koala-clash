@@ -1,10 +1,18 @@
 name: Build
-permissions: write-all
+permissions:
+  contents: write
 on:
   workflow_dispatch:
     inputs:
+      channel:
+        description: 'pre = Pre-release (not Latest); stable = Latest release'
+        type: choice
+        options:
+          - pre
+          - stable
+        default: pre
       version:
-        description: 'Tag version to release'
+        description: 'Semver tag (e.g. 1.6.2). Required for stable. For pre: set to publish a versioned Pre-release; leave empty for rolling tag `pre-release`.'
         required: false
 #  push:
 #    branches:
@@ -17,7 +25,50 @@ on:
 #      - '.github/workflows/issues.yml'
 
 jobs:
+  validate-inputs:
+    runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      clean_version: ${{ steps.meta.outputs.clean_version }}
+    steps:
+      - name: Validate channel / version
+        id: meta
+        shell: bash
+        run: |
+          CHANNEL="${{ github.event.inputs.channel }}"
+          VERSION="${{ github.event.inputs.version }}"
+          CLEAN_VERSION=""
+          RELEASE_TAG=""
+
+          if [ -n "$VERSION" ]; then
+            CLEAN_VERSION=$(echo "$VERSION" | sed 's/^v//')
+            if [[ ! "$CLEAN_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Invalid version format: $VERSION (expected X.Y.Z or vX.Y.Z)"
+              exit 1
+            fi
+            # Match upstream coolcoala / recent tags: no `v` prefix (1.6.1, not v1.6.1)
+            RELEASE_TAG="$CLEAN_VERSION"
+          fi
+
+          if [ "$CHANNEL" = "stable" ] && [ -z "$CLEAN_VERSION" ]; then
+            echo "::error::channel=stable requires a version input (e.g. 1.6.2)"
+            exit 1
+          fi
+
+          if [ "$CHANNEL" = "pre" ]; then
+            if [ -n "$CLEAN_VERSION" ]; then
+              RELEASE_TAG="$CLEAN_VERSION"
+            else
+              RELEASE_TAG="pre-release"
+            fi
+          fi
+
+          echo "channel=$CHANNEL clean_version=$CLEAN_VERSION release_tag=$RELEASE_TAG"
+          echo "clean_version=$CLEAN_VERSION" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: [validate-inputs]
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -74,21 +125,21 @@ jobs:
         run: |
           GIT_COMMIT_HASH=$(git rev-parse --short HEAD)
           VERSION=$(jq -r '.version' package.json)
+          CHANNEL="${{ github.event.inputs.channel }}"
+          CLEAN_VERSION="${{ needs.validate-inputs.outputs.clean_version }}"
 
-          if [ "${{ github.event.inputs.version }}" == "" ]; then
+          if [ -n "$CLEAN_VERSION" ]; then
+            RELEASE_VERSION="$CLEAN_VERSION"
+          elif [ "$CHANNEL" = "pre" ]; then
             BASE_VERSION=$(echo $VERSION | awk -F. '{print $1"."$2"."$3+1}')
             VERSION_PREFIX=${VERSION_PREFIX:-beta}
             RELEASE_VERSION="${BASE_VERSION}-${VERSION_PREFIX}-${GIT_COMMIT_HASH}"
           else
-            INPUT_VERSION="${{ github.event.inputs.version }}"
-            CLEAN_VERSION=$(echo "$INPUT_VERSION" | sed 's/^v//')
-            if [[ ! "$CLEAN_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "Invalid version format: $INPUT_VERSION"
-              exit 1
-            fi
-            RELEASE_VERSION="$CLEAN_VERSION"
+            echo "::error::Could not determine release version"
+            exit 1
           fi
 
+          echo "Channel=$CHANNEL RELEASE_VERSION=$RELEASE_VERSION"
           jq --arg version "$RELEASE_VERSION" '.version = $version' package.json > tmp.json && mv tmp.json package.json
 
       - name: Correct folder name on Linux
@@ -160,8 +211,12 @@ jobs:
             latest.yml
             changelog.md
 
+  # Pre-release channel: never Latest.
+  # - version set  → versioned tag (e.g. 1.6.2), prerelease; later promote with --latest
+  # - version empty → rolling tag `pre-release` (further ad-hoc test builds)
   pre-release:
-    needs: [build]
+    if: github.event.inputs.channel == 'pre'
+    needs: [validate-inputs, build]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -177,10 +232,11 @@ jobs:
         uses: 8Mi-Tech/delete-release-assets-action@main
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          tag: pre-release
+          tag: ${{ needs.validate-inputs.outputs.release_tag }}
           deleteOnlyFromDrafts: false
 
       - name: Tag Repo
+        if: needs.validate-inputs.outputs.release_tag == 'pre-release'
         uses: richardsimko/update-tag@v1
         with:
           tag_name: pre-release
@@ -191,16 +247,20 @@ jobs:
         if: success()
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: pre-release
+          tag_name: ${{ needs.validate-inputs.outputs.release_tag }}
+          name: ${{ needs.validate-inputs.outputs.release_tag == 'pre-release' && 'Pre-release' || needs.validate-inputs.outputs.release_tag }}
           body_path: bin/changelog.md
           files: |
             bin/latest.yml
             bin/dist/*
           prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
 
+  # Stable / Latest channel: versioned tag, not a prerelease, marked as Latest.
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.version != '')
-    needs: [build]
+    if: github.event.inputs.channel == 'stable'
+    needs: [validate-inputs, build]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -210,11 +270,11 @@ jobs:
           fetch-tags: 'true'
 
       - name: Update Version
+        env:
+          CLEAN_VERSION: ${{ needs.validate-inputs.outputs.clean_version }}
         run: |
-          INPUT_VERSION="${{ github.event.inputs.version }}"
-          CLEAN_VERSION=$(echo "$INPUT_VERSION" | sed 's/^v//')
           if [[ ! "$CLEAN_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid version format: $INPUT_VERSION"
+            echo "Invalid version format: $CLEAN_VERSION"
             exit 1
           fi
           jq --arg version "$CLEAN_VERSION" '.version = $version' package.json > tmp.json && mv tmp.json package.json
@@ -222,7 +282,7 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git config --global user.name "github-actions[bot]"
           git add package.json
-          git commit -m "update version to $CLEAN_VERSION"
+          git commit -m "update version to $CLEAN_VERSION" || echo "version already committed"
           git push
 
       - name: Install Dependencies and Updater
@@ -240,18 +300,21 @@ jobs:
         uses: 8Mi-Tech/delete-release-assets-action@main
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ github.event.inputs.version != '' && github.event.inputs.version || github.ref }}
+          tag: ${{ needs.validate-inputs.outputs.release_tag }}
           deleteOnlyFromDrafts: false
 
       - name: Publish Release
         if: success()
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.event.inputs.version != '' && github.event.inputs.version || github.ref }}
+          tag_name: ${{ needs.validate-inputs.outputs.release_tag }}
           body_path: changelog.md
           files: |
             latest.yml
             bin/dist/*
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
 
       - name: Telegram Alert
         if: success()
@@ -262,8 +325,8 @@ jobs:
         run: pnpm telegram
 
   aur:
-    needs: [release]
+    needs: [validate-inputs, release]
     uses: ./.github/workflows/aur-publish.yml
     with:
-      tag: ${{ github.event.inputs.version != '' && github.event.inputs.version || github.ref_name }}
+      tag: ${{ needs.validate-inputs.outputs.release_tag }}
     secrets: inherit
