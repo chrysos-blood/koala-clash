@@ -112,7 +112,7 @@ import {
   resolveThemes,
   writeTheme
 } from '../resolve/theme'
-import { declineElevation, ELEVATION_DECLINED_ARG } from './elevation'
+import { declineElevation } from './elevation'
 import { safeSend } from './safeSend'
 import { logDir } from './dirs'
 import path from 'path'
@@ -353,26 +353,20 @@ export function registerIpcMainHandlers(): void {
   )
   ipcMain.handle('restartAsAdmin', async () => {
     if (process.platform !== 'win32') return
-    const { spawn } = await import('child_process')
-    const quote = (value: string): string => `'${value.replace(/'/g, "''")}'`
-    const exePath = quote(process.execPath)
-    const args = process.argv.slice(1).filter((arg) => arg !== ELEVATION_DECLINED_ARG)
-    const argList = args.length > 0 ? ` -ArgumentList ${args.map(quote).join(',')}` : ''
+    const { buildRestartAsAdminPlan, spawnRestartAsAdminPowerShell } = await import(
+      './restartAsAdmin'
+    )
     // Relaunching only after this instance is gone keeps the elevated one from losing the
     // single-instance lock to it. If the UAC prompt is dismissed (users without admin rights
     // get a credential prompt they cannot answer), come back unelevated instead of vanishing.
-    const script = [
-      `Wait-Process -Id ${process.pid} -Timeout 30 -ErrorAction SilentlyContinue`,
-      `try { Start-Process -FilePath ${exePath}${argList} -Verb RunAs -ErrorAction Stop }`,
-      `catch { Start-Process -FilePath ${exePath} -ArgumentList ${quote(ELEVATION_DECLINED_ARG)} }`
-    ].join('; ')
+    const { script } = buildRestartAsAdminPlan({
+      pid: process.pid,
+      exePath: process.execPath,
+      argv: process.argv.slice(1)
+    })
     // The attempt itself clears a previous refusal; a dismissed prompt records it again.
     await patchAppConfig({ elevationDeclined: false }).catch(() => {})
-    spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true
-    }).unref()
+    spawnRestartAsAdminPowerShell(script)
     setNotQuitDialog()
     app.quit()
   })
