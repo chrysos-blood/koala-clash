@@ -12,36 +12,75 @@ import { createHash } from 'crypto'
 import { setNotQuitDialog, mainWindow } from '..'
 import { disableSysProxy } from '../sys/sysproxy'
 import { t } from '../utils/i18n'
+import {
+  AppReleaseChannel,
+  isRemoteVersionNewer,
+  latestYmlUrl,
+  releaseChannelFromApi,
+  releaseDownloadBaseUrl,
+  releaseTagApiUrl
+} from '../utils/githubRelease'
 
 let downloadCancelToken: CancelTokenSource | null = null
 
-export async function checkUpdate(): Promise<AppVersion | undefined> {
+async function proxyRequestConfig(): Promise<Pick<AxiosRequestConfig, 'proxy'>> {
   const { 'mixed-port': mixedPort = 0 } = (await getRuntimeConfig()) ?? {}
-  const url = 'https://github.com/coolcoala/koala-clash/releases/latest/download/latest.yml'
-  const res = await axios.get(url, {
-    headers: { 'Content-Type': 'application/octet-stream' },
-    ...(mixedPort != 0 && {
-      proxy: {
-        protocol: 'http',
-        host: '127.0.0.1',
-        port: mixedPort
-      }
-    }),
-    responseType: 'text'
-  })
+  if (mixedPort == 0) return {}
+  return {
+    proxy: {
+      protocol: 'http',
+      host: '127.0.0.1',
+      port: mixedPort
+    }
+  }
+}
+
+export async function checkUpdate(): Promise<AppVersion | undefined> {
+  const proxy = await proxyRequestConfig()
+  let res
+  try {
+    res = await axios.get(latestYmlUrl(), {
+      headers: { 'Content-Type': 'application/octet-stream' },
+      ...proxy,
+      responseType: 'text',
+      // No Latest yet → 404; treat as "no update" rather than a hard failure
+      validateStatus: (status) => status === 200 || status === 404
+    })
+  } catch (e) {
+    if (axios.isAxiosError(e) && e.response?.status === 404) return undefined
+    throw e
+  }
+  if (res.status === 404 || !res.data) return undefined
+
   const latest = parseYaml<AppVersion>(res.data)
+  if (!latest?.version) return undefined
   const currentVersion = app.getVersion()
-  if (latest.version !== currentVersion) {
+  if (isRemoteVersionNewer(latest.version, currentVersion)) {
     return latest
-  } else {
-    return undefined
+  }
+  return undefined
+}
+
+export async function getAppReleaseChannel(): Promise<AppReleaseChannel> {
+  const version = app.getVersion()
+  const proxy = await proxyRequestConfig()
+  try {
+    const res = await axios.get(releaseTagApiUrl(version), {
+      headers: { Accept: 'application/vnd.github.v3+json' },
+      ...proxy,
+      validateStatus: (status) => status === 200 || status === 404
+    })
+    if (res.status === 404) return 'unknown'
+    return releaseChannelFromApi(res.data)
+  } catch {
+    return 'unknown'
   }
 }
 
 export async function downloadAndInstallUpdate(version: string): Promise<void> {
-  const { 'mixed-port': mixedPort = 0 } = (await getRuntimeConfig()) ?? {}
+  const proxy = await proxyRequestConfig()
   const releaseTag = version
-  const baseUrl = `https://github.com/coolcoala/koala-clash/releases/download/${releaseTag}/`
+  const baseUrl = releaseDownloadBaseUrl(releaseTag)
   const fileMap = {
     'win32-x64': `Koala.Clash_x64-setup.exe`,
     'win32-arm64': `Koala.Clash_arm64-setup.exe`,
@@ -57,16 +96,10 @@ export async function downloadAndInstallUpdate(version: string): Promise<void> {
   }
   downloadCancelToken = axios.CancelToken.source()
 
-  const apiUrl = `https://api.github.com/repos/coolcoala/koala-clash/releases/tags/${releaseTag}`
+  const apiUrl = releaseTagApiUrl(releaseTag)
   const apiRequestConfig: AxiosRequestConfig = {
     headers: { Accept: 'application/vnd.github.v3+json' },
-    ...(mixedPort != 0 && {
-      proxy: {
-        protocol: 'http',
-        host: '127.0.0.1',
-        port: mixedPort
-      }
-    }),
+    ...proxy,
     cancelToken: downloadCancelToken.token
   }
 
@@ -83,18 +116,16 @@ export async function downloadAndInstallUpdate(version: string): Promise<void> {
     if (!matchedAsset || !matchedAsset.digest) {
       throw new Error(`${t('error.sha256NotFound')}: "${file}"`)
     }
+    // Refuse installing a Pre-release through the auto-updater (Latest channel only)
+    if (releaseRes.data.prerelease === true) {
+      throw new Error(t('error.autoUpdateNotSupported'))
+    }
     const expectedHash = matchedAsset.digest.split(':')[1].toLowerCase()
 
     if (!existsSync(path.join(dataDir(), file))) {
       const res = await axios.get(`${baseUrl}${file}`, {
         responseType: 'arraybuffer',
-        ...(mixedPort != 0 && {
-          proxy: {
-            protocol: 'http',
-            host: '127.0.0.1',
-            port: mixedPort
-          }
-        }),
+        ...proxy,
         headers: {
           'Content-Type': 'application/octet-stream'
         },
@@ -156,8 +187,8 @@ export async function downloadAndInstallUpdate(version: string): Promise<void> {
     if (file.endsWith('.pkg')) {
       try {
         const execPromise = promisify(exec)
-        const shell = `installer -pkg ${path.join(dataDir(), file).replace(' ', '\\\\ ')} -target /`
-        const command = `do shell script "${shell}" with administrator privileges`
+        const shellCmd = `installer -pkg ${path.join(dataDir(), file).replace(' ', '\\\\ ')} -target /`
+        const command = `do shell script "${shellCmd}" with administrator privileges`
         await execPromise(`osascript -e '${command}'`)
         app.relaunch()
         setNotQuitDialog()

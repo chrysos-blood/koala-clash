@@ -7,6 +7,7 @@ import SettingItem from '../base/base-setting-item'
 import {
   checkUpdate,
   createHeapSnapshot,
+  getAppReleaseChannel,
   mihomoVersion,
   quitApp,
   quitWithoutCore,
@@ -15,6 +16,7 @@ import {
 } from '@renderer/utils/ipc'
 import { useState, useRef } from 'react'
 import useSWR from 'swr'
+import { Badge } from '@renderer/components/ui/badge'
 import { useUpdaterStore } from '@renderer/store/updater-store'
 import { useShallow } from 'zustand/react/shallow'
 import UpdaterModal from '../updater/updater-modal'
@@ -37,6 +39,10 @@ const Actions: React.FC<ActionsProps> = (props) => {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { data: coreVersion } = useSWR('mihomoVersion', mihomoVersion)
+  const { data: releaseChannel } = useSWR('getAppReleaseChannel', getAppReleaseChannel, {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false
+  })
   const [newVersion, setNewVersion] = useState('')
   const [changelog, setChangelog] = useState('')
   const [openUpdate, setOpenUpdate] = useState(false)
@@ -226,8 +232,18 @@ const Actions: React.FC<ActionsProps> = (props) => {
           <div>{coreVersion?.version ? coreVersion.version : '...'}</div>
         </SettingItem>
         <SettingItem title={t('settings.actions.appVersion')}>
-          <button type="button" className="select-none" onClick={handleVersionClick}>
-            v{version}
+          <button
+            type="button"
+            className="select-none inline-flex items-center gap-2"
+            onClick={handleVersionClick}
+          >
+            <span>v{version}</span>
+            {releaseChannel === 'prerelease' && (
+              <Badge variant="secondary">{t('settings.actions.releaseChannelPrerelease')}</Badge>
+            )}
+            {releaseChannel === 'latest' && (
+              <Badge variant="outline">{t('settings.actions.releaseChannelLatest')}</Badge>
+            )}
           </button>
         </SettingItem>
       </SettingCard>

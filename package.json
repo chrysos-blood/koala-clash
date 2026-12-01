@@ -4,7 +4,7 @@
   "description": "Koala Clash",
   "main": "./out/main/index.js",
   "author": "xishang0128, co-author: coolcoala",
-  "homepage": "https://github.com/coolcoala/koala-clash",
+  "homepage": "https://github.com/chrysos-blood/koala-clash",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint . --ext .js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts --fix",
@@ -14,6 +14,7 @@
     "test:subscription-app-settings": "npx --yes tsx --test src/main/config/subscriptionAppSettings.test.ts",
     "test:uninstall-admin": "npx --yes tsx --test src/main/utils/restartAsAdmin.test.ts build/nsis/uninstall-cleanup.test.ts",
     "test:elevation-deeplink": "npx --yes tsx --test src/main/utils/restartAsAdmin.test.ts src/main/utils/deferredInstallConfig.test.ts src/main/utils/installConfigDeepLink.test.ts",
+    "test:github-release": "npx --yes tsx --test src/main/utils/githubRelease.test.ts",
     "prepare": "node scripts/prepare.mjs",
     "updater": "node scripts/updater.mjs",
     "checksum": "node scripts/checksum.mjs",

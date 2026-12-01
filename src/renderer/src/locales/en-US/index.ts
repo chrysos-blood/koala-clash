@@ -570,7 +570,9 @@ export default {
       quitApp: 'Quit Application',
       mihomoVersion: 'Mihomo Version',
       mihomoSettings: 'Core settings',
-      appVersion: 'App Version'
+      appVersion: 'App Version',
+      releaseChannelPrerelease: 'Pre-release',
+      releaseChannelLatest: 'Latest'
     },
     sider: {
       title: 'Sidebar Configuration',

@@ -8,6 +8,16 @@ Koala Clash publishes two GitHub Release channels from the **Build** workflow (A
 | **Pre-release** (rolling ad-hoc) | `channel=pre`, version empty | fixed `pre-release` | same | `/releases/tag/pre-release` |
 | **Latest** (stable) | `channel=stable` + `version=1.6.2` | `1.6.2` | `prerelease: false`, `make_latest: true` | `/releases/latest` |
 
+## In-app updater
+
+The app update check always uses **this** repository’s **Latest** feed (never Pre-release, never upstream `coolcoala`):
+
+- Feed: `https://github.com/chrysos-blood/koala-clash/releases/latest/download/latest.yml`
+- Comparison: offer an update only when the Latest version is **strictly newer** than the installed build (so a Pre-release ahead of Latest does not show a false “older version available” banner).
+- Settings → App Version shows whether the installed tag is marked **Pre-release** or **Latest** on GitHub.
+
+Until a stable Latest exists, `/releases/latest` is empty and the updater correctly reports no update.
+
 ## Versioned Pre-release → promote to Latest
 
 Typical flow for a candidate (e.g. **1.6.2**):
