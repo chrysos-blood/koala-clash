@@ -17,7 +17,7 @@ import { initShortcut } from './resolve/shortcut'
 import { execSync, spawn } from 'child_process'
 import { createElevateTaskSync, syncTaskLauncherSync } from './sys/misc'
 import { initProfileUpdater } from './core/profileUpdater'
-import { existsSync, writeFileSync } from 'fs'
+import { existsSync, watch, writeFileSync, type FSWatcher } from 'fs'
 import { appendFile } from 'fs/promises'
 import { exePath, logPath, taskDir } from './utils/dirs'
 import { showFloatingWindow } from './resolve/floatingWindow'
@@ -31,7 +31,9 @@ import {
 } from './utils/deferredInstallConfig'
 import {
   extractInstallConfigProfileUrl,
+  parkInstallConfigWhenYieldingLock,
   prepareElevateTaskHandoffArgs,
+  resolveInstallConfigDeepLinkForPrimary,
   shouldShowInstallConfigConfirm,
   takePendingInstallConfigDeepLink
 } from './utils/installConfigDeepLink'
@@ -157,7 +159,18 @@ if (process.platform === 'win32' && is.dev) {
 const gotTheLock = app.requestSingleInstanceLock()
 
 if (!gotTheLock) {
-  app.quit()
+  // Do not continue into init()/whenReady: a lock-loser used to consume
+  // pending-install-config.txt and drop the URL. Park argv for the primary, then hard-exit.
+  // On Windows, elevated primary + non-elevated protocol launch also fails second-instance
+  // delivery (electron#35681); the pending file + primary watcher recover that case.
+  try {
+    if (process.platform === 'win32') {
+      parkInstallConfigWhenYieldingLock(taskDir(), process.argv)
+    }
+  } catch {
+    // ignore
+  }
+  app.exit(0)
 }
 
 export function customRelaunch(): void {
@@ -197,15 +210,70 @@ function getDeepLinkFromArgs(argv: string[]): string | undefined {
   )
 }
 
+function queueOrHandleDeepLink(url: string): void {
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
+    void handleDeepLink(url)
+  } else {
+    pendingDeepLink = url
+  }
+}
+
+/** Elevate handoff / cross-elevation drops install-config into this one-shot file. */
+function consumePendingInstallConfigDeepLink(): void {
+  if (process.platform !== 'win32') return
+  try {
+    const url = takePendingInstallConfigDeepLink(taskDir())
+    if (url) {
+      queueOrHandleDeepLink(url)
+    }
+  } catch {
+    // ignore
+  }
+}
+
+let pendingInstallConfigWatcher: FSWatcher | null = null
+
+function startPendingInstallConfigWatcher(): void {
+  if (process.platform !== 'win32' || pendingInstallConfigWatcher) return
+  try {
+    const dir = taskDir()
+    pendingInstallConfigWatcher = watch(dir, (eventType, filename) => {
+      if (!filename) return
+      const name = filename.toString()
+      if (name !== 'pending-install-config.txt' && !name.endsWith('pending-install-config.txt')) {
+        return
+      }
+      if (eventType !== 'rename' && eventType !== 'change') return
+      // Defer slightly so the writer finishes flushing.
+      setTimeout(() => {
+        consumePendingInstallConfigDeepLink()
+      }, 50)
+    })
+    pendingInstallConfigWatcher.on('error', () => {
+      // ignore watcher failures; second-instance + focus still poll
+    })
+  } catch {
+    // ignore
+  }
+}
+
 app.on('second-instance', async (_event, commandline) => {
   showMainWindow()
-  const url = getDeepLinkFromArgs(commandline)
+  // Elevate handoff puts install-config in pending-install-config.txt, not argv/param.txt.
+  let url: string | null = null
+  try {
+    url = resolveInstallConfigDeepLinkForPrimary({
+      argv: commandline,
+      taskDirectory: taskDir()
+    })
+  } catch {
+    url = null
+  }
+  if (!url) {
+    url = getDeepLinkFromArgs(commandline) ?? null
+  }
   if (url) {
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
-      await handleDeepLink(url)
-    } else {
-      pendingDeepLink = url
-    }
+    queueOrHandleDeepLink(url)
   }
 })
 
@@ -377,6 +445,8 @@ app.whenReady().then(async () => {
       // Argv already carried the link; drop any stale one-shot file.
       takePendingInstallConfigDeepLink(taskDir())
     }
+    // Cross-elevation protocol launches cannot rely on second-instance (electron#35681).
+    startPendingInstallConfigWatcher()
   }
 
   const createWindowPromise = createWindow(appConfig)
@@ -646,6 +716,8 @@ export async function createWindow(appConfig?: AppConfig): Promise<void> {
       } catch {
         // ignore
       }
+      // Backup when second-instance is dropped across elevation levels.
+      consumePendingInstallConfigDeepLink()
     })
 
     mainWindow.on('show', () => {
@@ -655,6 +727,7 @@ export async function createWindow(appConfig?: AppConfig): Promise<void> {
       } catch {
         // ignore
       }
+      consumePendingInstallConfigDeepLink()
     })
 
     mainWindow.webContents.once('did-finish-load', () => {

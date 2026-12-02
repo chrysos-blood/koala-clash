@@ -6,8 +6,10 @@ import { afterEach, describe, it } from 'node:test'
 import {
   extractInstallConfigProfileUrl,
   isProfileUrlAlreadyImported,
+  parkInstallConfigWhenYieldingLock,
   partitionArgvDeepLinks,
   prepareElevateTaskHandoffArgs,
+  resolveInstallConfigDeepLinkForPrimary,
   shouldShowInstallConfigConfirm,
   takePendingInstallConfigDeepLink,
   writePendingInstallConfigDeepLink
@@ -101,5 +103,35 @@ describe('installConfigDeepLink', () => {
         otherArgs: ['noadmin', '--trace']
       }
     )
+  })
+
+  it('parks argv install-config when yielding the single-instance lock', () => {
+    const taskDir = tempTaskDir()
+    const deepLink = 'koala-clash://install-config?url=https://example.com/sub'
+    parkInstallConfigWhenYieldingLock(taskDir, ['empty', deepLink])
+    assert.equal(takePendingInstallConfigDeepLink(taskDir), deepLink)
+  })
+
+  it('primary second-instance prefers argv and otherwise consumes pending file', () => {
+    const taskDir = tempTaskDir()
+    const pending = 'koala-clash://install-config?url=https://pending.example/a'
+    const argvLink = 'koala-clash://install-config?url=https://argv.example/b'
+    writePendingInstallConfigDeepLink(taskDir, pending)
+
+    assert.equal(
+      resolveInstallConfigDeepLinkForPrimary({ argv: ['empty'], taskDirectory: taskDir }),
+      pending
+    )
+    assert.equal(existsSync(path.join(taskDir, 'pending-install-config.txt')), false)
+
+    writePendingInstallConfigDeepLink(taskDir, pending)
+    assert.equal(
+      resolveInstallConfigDeepLinkForPrimary({
+        argv: [argvLink],
+        taskDirectory: taskDir
+      }),
+      argvLink
+    )
+    assert.equal(existsSync(path.join(taskDir, 'pending-install-config.txt')), false)
   })
 })

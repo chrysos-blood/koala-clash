@@ -113,3 +113,42 @@ export function prepareElevateTaskHandoffArgs(
   if (otherArgs.length === 0) return 'empty'
   return otherArgs.join(' ')
 }
+
+/** Latest install-config deep link in argv, if any. */
+export function findInstallConfigDeepLinkInArgv(argv: readonly string[]): string | null {
+  const { deepLinks } = partitionArgvDeepLinks(argv)
+  return [...deepLinks].reverse().find((url) => isInstallConfigDeepLink(url)) ?? null
+}
+
+/**
+ * When this process loses the single-instance lock, park argv install-config for the
+ * primary. Needed on Windows when the primary is elevated and the protocol launch is not:
+ * Electron does not deliver `second-instance` across integrity levels
+ * (electron#35681 / #44298), so the URL would otherwise be dropped.
+ */
+export function parkInstallConfigWhenYieldingLock(
+  taskDirectory: string,
+  argv: readonly string[]
+): void {
+  const deepLink = findInstallConfigDeepLinkInArgv(argv)
+  if (deepLink) {
+    writePendingInstallConfigDeepLink(taskDirectory, deepLink)
+  }
+}
+
+/**
+ * Resolve install-config for the primary instance: argv wins, else a one-shot pending file.
+ * Used by `second-instance` after elevate handoff (param.txt has no protocol URL).
+ */
+export function resolveInstallConfigDeepLinkForPrimary(options: {
+  argv: readonly string[]
+  taskDirectory: string
+}): string | null {
+  const fromArgv = findInstallConfigDeepLinkInArgv(options.argv)
+  if (fromArgv) {
+    // Drop stale pending so it cannot replay later.
+    takePendingInstallConfigDeepLink(options.taskDirectory)
+    return fromArgv
+  }
+  return takePendingInstallConfigDeepLink(options.taskDirectory)
+}
