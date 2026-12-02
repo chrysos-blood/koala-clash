@@ -34,6 +34,8 @@ nsis:
   oneClick: false
   perMachine: true
   createDesktopShortcut: true
+  # AppData / profiles are never cleared by NSIS (not even on Add/Remove). In-app reset only.
+  deleteAppDataOnUninstall: false
   include: build/nsis/installer.nsh
 mac:
   target:
