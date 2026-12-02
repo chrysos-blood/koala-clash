@@ -17,27 +17,40 @@ describe('NSIS customUnInstall cleanup', () => {
   it('removes AppData, updater, Tauri leftovers, and migration temp', () => {
     const nsh = readFileSync(nshPath, 'utf8')
     assert.match(nsh, /RMDir \/r "\$APPDATA\\Koala-Clash"/)
+    assert.match(nsh, /RMDir \/r "\$APPDATA\\koala-clash"/)
     assert.match(nsh, /RMDir \/r "\$LOCALAPPDATA\\koala-clash-updater"/)
     assert.match(nsh, /RMDir \/r "\$APPDATA\\io\.github\.koala-clash"/)
     assert.match(nsh, /RMDir \/r "\$LOCALAPPDATA\\io\.github\.koala-clash"/)
     assert.match(nsh, /Delete "\$TEMP\\koala-clash-migration-profiles\.yaml"/)
     assert.match(nsh, /SetShellVarContext current/)
   })
+
+  it('skips AppData wipe when electron-builder passes --updated on upgrade', () => {
+    const nsh = readFileSync(nshPath, 'utf8')
+    assert.match(nsh, /\$\{ifNot\} \$\{isUpdated\}/)
+    assert.match(nsh, /uninstallOldVersion/i)
+    assert.match(nsh, /--updated/)
+    const wipeBlock = nsh.slice(nsh.indexOf('!macro customUnInstall'))
+    assert.match(wipeBlock, /\$\{ifNot\} \$\{isUpdated\}[\s\S]*RMDir \/r "\$APPDATA\\Koala-Clash"[\s\S]*\$\{endif\}/)
+  })
 })
 
 describe('NSIS customInit upgrade safety', () => {
   it('backs up Tauri profiles without running any uninstaller', () => {
     const nsh = readFileSync(nshPath, 'utf8')
-    assert.match(nsh, /!macro customInit/)
-    assert.match(nsh, /io\.github\.koala-clash\\profiles\.yaml/)
-    assert.match(nsh, /koala-clash-migration-profiles\.yaml/)
-    assert.doesNotMatch(nsh, /ExecWait/)
-    assert.doesNotMatch(nsh, /uninstall\.exe/i)
+    const initStart = nsh.indexOf('!macro customInit')
+    const initEnd = nsh.indexOf('!macroend', initStart)
+    const initBlock = nsh.slice(initStart, initEnd)
+    assert.match(initBlock, /!macro customInit/)
+    assert.match(initBlock, /io\.github\.koala-clash\\profiles\.yaml/)
+    assert.match(initBlock, /koala-clash-migration-profiles\.yaml/)
+    assert.doesNotMatch(initBlock, /ExecWait/)
+    assert.doesNotMatch(initBlock, /uninstall\.exe/i)
   })
 
   it('documents that Electron upgrade must not invoke customUnInstall wipe', () => {
     const nsh = readFileSync(nshPath, 'utf8')
     assert.match(nsh, /wiped profiles/i)
-    assert.match(nsh, /customInit must not invoke this for Electron upgrades/i)
+    assert.match(nsh, /customUnInstall is inserted BEFORE that check/i)
   })
 })
