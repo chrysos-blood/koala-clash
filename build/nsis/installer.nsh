@@ -1,5 +1,12 @@
 !macro customInit
   ; --- Migration from old Koala Clash (Tauri) app ---
+  ;
+  ; Backup Tauri profiles only. Do NOT run the existing "Koala Clash" uninstaller
+  ; here: Electron shares the same product name / install folder, and after KC-4
+  ; customUnInstall RMDir's %APPDATA%\Koala-Clash. Running uninstall on every
+  ; setup wiped profiles, elevate tasks, and forced first-run admin on in-place
+  ; Electron upgrades (including custom install directories). Tauri AppData remains
+  ; readable by migrateFromOldApp() if the user never removed it.
 
   ; Force current user context to resolve $APPDATA correctly
   ; (perMachine installers may default to all-users context)
@@ -14,28 +21,6 @@
   IfFileExists "$LOCALAPPDATA\io.github.koala-clash\profiles.yaml" 0 backup_done
     CopyFiles /SILENT "$LOCALAPPDATA\io.github.koala-clash\profiles.yaml" "$TEMP\koala-clash-migration-profiles.yaml"
   backup_done:
-
-  ; Try to find and run the old uninstaller
-  ; Check Program Files locations first
-  IfFileExists "$PROGRAMFILES\Koala Clash\uninstall.exe" 0 check_programfiles64
-    ExecWait '"$PROGRAMFILES\Koala Clash\uninstall.exe" /S _?=$PROGRAMFILES\Koala Clash'
-    Goto uninstall_done
-  check_programfiles64:
-  IfFileExists "$PROGRAMFILES64\Koala Clash\uninstall.exe" 0 check_registry
-    ExecWait '"$PROGRAMFILES64\Koala Clash\uninstall.exe" /S _?=$PROGRAMFILES64\Koala Clash'
-    Goto uninstall_done
-
-  ; Fallback: check registry for uninstall string
-  check_registry:
-    ReadRegStr $0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Koala Clash" "UninstallString"
-    StrCmp $0 "" check_registry_user run_registry_uninstaller
-  check_registry_user:
-    ReadRegStr $0 HKCU "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Koala Clash" "UninstallString"
-    StrCmp $0 "" uninstall_done run_registry_uninstaller
-  run_registry_uninstaller:
-    ExecWait '"$0" /S'
-
-  uninstall_done:
 
   ; Restore context for the rest of the installer
   SetShellVarContext all
@@ -54,6 +39,7 @@
 
 ; Full cleanup so users do not need a manual wipe after uninstall.
 ; perMachine uninstall already runs elevated, so schtasks /Delete works without a second UAC.
+; Intentionally runs only on real uninstall - customInit must not invoke this for Electron upgrades.
 !macro customUnInstall
   ; Autostart + elevation helper tasks (ignore failures if already absent)
   nsExec::ExecToLog 'schtasks.exe /Delete /TN "koala-clash" /F'

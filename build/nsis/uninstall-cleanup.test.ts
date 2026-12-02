@@ -24,3 +24,20 @@ describe('NSIS customUnInstall cleanup', () => {
     assert.match(nsh, /SetShellVarContext current/)
   })
 })
+
+describe('NSIS customInit upgrade safety', () => {
+  it('backs up Tauri profiles without running any uninstaller', () => {
+    const nsh = readFileSync(nshPath, 'utf8')
+    assert.match(nsh, /!macro customInit/)
+    assert.match(nsh, /io\.github\.koala-clash\\profiles\.yaml/)
+    assert.match(nsh, /koala-clash-migration-profiles\.yaml/)
+    assert.doesNotMatch(nsh, /ExecWait/)
+    assert.doesNotMatch(nsh, /uninstall\.exe/i)
+  })
+
+  it('documents that Electron upgrade must not invoke customUnInstall wipe', () => {
+    const nsh = readFileSync(nshPath, 'utf8')
+    assert.match(nsh, /wiped profiles/i)
+    assert.match(nsh, /customInit must not invoke this for Electron upgrades/i)
+  })
+})
