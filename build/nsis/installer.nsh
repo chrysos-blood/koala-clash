@@ -39,18 +39,28 @@
 
 ; Full cleanup so users do not need a manual wipe after uninstall.
 ; perMachine uninstall already runs elevated, so schtasks /Delete works without a second UAC.
-; Intentionally runs only on real uninstall - customInit must not invoke this for Electron upgrades.
+;
+; electron-builder's installSection always runs uninstallOldVersion on in-place upgrades and
+; passes --updated (/KEEP_APP_DATA). Built-in AppData deletion honors that flag, but
+; customUnInstall is inserted BEFORE that check — so this wipe must skip when ${isUpdated}.
+; customInit must also never invoke uninstall.exe (see above). Real Add/Remove uninstall
+; has no --updated and still wipes AppData + elevate tasks here.
 !macro customUnInstall
-  ; Autostart + elevation helper tasks (ignore failures if already absent)
-  nsExec::ExecToLog 'schtasks.exe /Delete /TN "koala-clash" /F'
-  nsExec::ExecToLog 'schtasks.exe /Delete /TN "koala-clash-run" /F'
+  ${ifNot} ${isUpdated}
+    ; Autostart + elevation helper tasks (ignore failures if already absent)
+    nsExec::ExecToLog 'schtasks.exe /Delete /TN "koala-clash" /F'
+    nsExec::ExecToLog 'schtasks.exe /Delete /TN "koala-clash-run" /F'
 
-  ; User-scoped app data / caches / old Tauri leftovers / updater staging
-  SetShellVarContext current
-  RMDir /r "$APPDATA\Koala-Clash"
-  RMDir /r "$LOCALAPPDATA\koala-clash-updater"
-  RMDir /r "$APPDATA\io.github.koala-clash"
-  RMDir /r "$LOCALAPPDATA\io.github.koala-clash"
-  Delete "$TEMP\koala-clash-migration-profiles.yaml"
-  SetShellVarContext all
+    ; User-scoped app data / caches / old Tauri leftovers / updater staging.
+    ; Electron userData is %APPDATA%\koala-clash (package.json name); historical NSIS
+    ; scripts used Koala-Clash — same folder on Windows case-insensitive volumes.
+    SetShellVarContext current
+    RMDir /r "$APPDATA\Koala-Clash"
+    RMDir /r "$APPDATA\koala-clash"
+    RMDir /r "$LOCALAPPDATA\koala-clash-updater"
+    RMDir /r "$APPDATA\io.github.koala-clash"
+    RMDir /r "$LOCALAPPDATA\io.github.koala-clash"
+    Delete "$TEMP\koala-clash-migration-profiles.yaml"
+    SetShellVarContext all
+  ${endif}
 !macroend
