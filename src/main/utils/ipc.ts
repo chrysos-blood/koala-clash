@@ -103,7 +103,8 @@ import { getEffectivePorts, getEffectiveLogLevel, getEffectiveGeo } from '../cor
 import { getInterfaces } from '../sys/interface'
 import { closeTrayIcon, setDockVisible, showTrayIcon, updateTrayIcon } from '../resolve/tray'
 import { registerShortcut } from '../resolve/shortcut'
-import { closeMainWindow, showMainWindow, triggerMainWindow } from '../mainWindow'
+import { closeMainWindow, handleDeepLink, showMainWindow, triggerMainWindow } from '../mainWindow'
+import { takeDeferredInstallConfigDeepLink } from './deferredInstallConfig'
 import {
   mainWindow,
   needsFirstRunAdmin,
@@ -343,6 +344,10 @@ export function registerIpcMainHandlers(): void {
     ipcErrorWrapper(async () => {
       await declineElevation()
       setNeedsFirstRunAdmin(false)
+      const deferredUrl = takeDeferredInstallConfigDeepLink()
+      if (deferredUrl) {
+        void handleDeepLink(deferredUrl)
+      }
       safeSend(mainWindow, 'appConfigUpdated')
     })()
   )
