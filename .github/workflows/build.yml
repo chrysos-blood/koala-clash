@@ -62,16 +62,7 @@ jobs:
             arch: arm64
             format: pacman
 
-          # One job for both Macs: macos-26 is an arm64 runner and cross-builds x64,
-          # each extra macOS job waits hours for a free runner.
-          # macOS 26 needs electron-builder 26.16.1+, older ones fail the signing keychain setup (#10066)
-          - os: macos-26
-            arch: arm64
-            cross_arch: x64
-
-    name: Build ${{ matrix.os }}-${{ matrix.arch }}${{ matrix.cross_arch && format('+{0}', matrix.cross_arch) || '' }}${{ matrix.format && '-' || '' }}${{ matrix.format || '' }}
-    # Unsigned or failed macOS must not cancel Windows/Linux or skip the rolling Pre-release.
-    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
+    name: Build ${{ matrix.os }}-${{ matrix.arch }}${{ matrix.format && '-' || '' }}${{ matrix.format || '' }}
 
     steps:
       - name: Checkout
@@ -124,20 +115,7 @@ jobs:
           SKIP_PREPARE=1 bun install --frozen-lockfile
           bun run prepare --${{ matrix.arch }}
 
-      - name: Create Apple API Key file
-        if: startsWith(matrix.os, 'macos')
-        run: |
-          mkdir -p ~/.appstoreconnect/private_keys
-          echo "${{ secrets.APPLE_API_KEY_CONTENT }}" > ~/.appstoreconnect/private_keys/AuthKey_${{ secrets.APPLE_API_KEY }}.p8
-
       - name: Build
-        env:
-          CSC_LINK: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_CERTIFICATE || '' }}
-          CSC_KEY_PASSWORD: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          CSC_NAME: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_SIGNING_IDENTITY || '' }}
-          APPLE_API_KEY_ID: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_API_KEY || '' }}
-          APPLE_API_ISSUER: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_API_ISSUER || '' }}
-          APPLE_API_KEY: ${{ startsWith(matrix.os, 'macos') && format('~/.appstoreconnect/private_keys/AuthKey_{0}.p8', secrets.APPLE_API_KEY) || '' }}
         shell: bash
         run: |
           if [[ "${{ matrix.os }}" == "windows-latest" ]]; then
@@ -145,12 +123,8 @@ jobs:
           elif [[ "${{ matrix.os }}" == "ubuntu-latest" ]]; then
             bun run build:linux ${{ matrix.format }} --${{ matrix.arch }}
           else
-            bun run build:mac --${{ matrix.arch }}
-            # extra/ holds one arch's core and service: fetch the other arch's, then package it alone
-            if [[ -n "${{ matrix.cross_arch }}" ]]; then
-              bun run prepare --${{ matrix.cross_arch }}
-              bun run electron-builder --publish never --mac --${{ matrix.cross_arch }}
-            fi
+            echo "Only Windows and Linux are built"
+            exit 1
           fi
 
       - name: Add Portable Flag
@@ -178,7 +152,7 @@ jobs:
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.os }}-${{ matrix.arch }}${{ matrix.cross_arch && format('+{0}', matrix.cross_arch) || '' }}${{ matrix.format && '-' || '' }}${{ matrix.format || '' }}
+          name: ${{ matrix.os }}-${{ matrix.arch }}${{ matrix.format && '-' || '' }}${{ matrix.format || '' }}
           path: |
             dist/[Kk]oala?[Cc]lash*
             !dist/*.plist
@@ -186,6 +160,7 @@ jobs:
             latest.yml
             changelog.md
 
+  # Pre-release publishes from Windows and Linux packages. macOS is not built.
   pre-release:
     if: always() && github.event.inputs.channel != 'stable'
     needs: [build]
