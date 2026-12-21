@@ -195,24 +195,39 @@ jobs:
       - name: Checksums
         run: cd bin/dist && sha256sum [Kk]oala?[Cc]lash* > ../sha256sums.txt
 
+      # GITHUB_TOKEN cannot move a tag onto a commit that changes workflow files.
+      # Existing release assets stay until this push succeeds.
+      - name: Move pre-release tag
+        env:
+          PRE_RELEASE_TOKEN: ${{ secrets.PRE_RELEASE_TOKEN }}
+        run: |
+          if [ -z "$PRE_RELEASE_TOKEN" ]; then
+            echo "PRE_RELEASE_TOKEN is not configured"
+            exit 1
+          fi
+          git tag --force pre-release "${GITHUB_SHA}"
+          git config --local --unset-all http.https://github.com/.extraheader || true
+          askpass=$(mktemp)
+          printf '%s\n' '#!/bin/sh' 'printf %s "$PRE_RELEASE_TOKEN"' > "$askpass"
+          chmod 700 "$askpass"
+          GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 \
+            git -c credential.helper= \
+            push "https://x-access-token@github.com/${GITHUB_REPOSITORY}.git" \
+            "refs/tags/pre-release" --force
+          rm -f "$askpass"
+
       - name: Delete current release assets
         uses: 8Mi-Tech/delete-release-assets-action@main
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          github_token: ${{ secrets.PRE_RELEASE_TOKEN }}
           tag: pre-release
           deleteOnlyFromDrafts: false
-
-      # The refs API returns 403 for GITHUB_TOKEN when moving this existing tag.
-      # Push the tag that already points at a commit on this branch.
-      - name: Move pre-release tag
-        run: |
-          git tag --force pre-release "${GITHUB_SHA}"
-          git push origin "refs/tags/pre-release" --force
 
       - name: Publish Prerelease
         if: success()
         uses: softprops/action-gh-release@v3
         with:
+          token: ${{ secrets.PRE_RELEASE_TOKEN }}
           tag_name: pre-release
           body_path: bin/changelog.md
           files: |
