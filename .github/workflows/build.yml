@@ -66,9 +66,9 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
       - uses: oven-sh/setup-bun@v2
@@ -150,7 +150,7 @@ jobs:
         run: SKIP_CHANGELOG=1 bun run updater
 
       - name: Upload Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.os }}-${{ matrix.arch }}${{ matrix.format && '-' || '' }}${{ matrix.format || '' }}
           path: |
@@ -165,12 +165,15 @@ jobs:
     if: always() && github.event.inputs.channel != 'stable'
     needs: [build]
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: bin/
           merge-multiple: true
@@ -199,16 +202,16 @@ jobs:
           tag: pre-release
           deleteOnlyFromDrafts: false
 
-      - name: Tag Repo
-        uses: richardsimko/update-tag@v1
-        with:
-          tag_name: pre-release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The refs API returns 403 for GITHUB_TOKEN when moving this existing tag.
+      # Push the tag that already points at a commit on this branch.
+      - name: Move pre-release tag
+        run: |
+          git tag --force pre-release "${GITHUB_SHA}"
+          git push origin "refs/tags/pre-release" --force
 
       - name: Publish Prerelease
         if: success()
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: pre-release
           body_path: bin/changelog.md
