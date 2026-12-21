@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: '0'
           fetch-tags: 'true'
@@ -53,7 +53,7 @@ jobs:
             git push
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - uses: oven-sh/setup-bun@v2
@@ -65,7 +65,7 @@ jobs:
           bun run updater
 
       # Called from Build: artifacts of this run. Dispatched by hand: artifacts of run_id.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: bin/
           merge-multiple: true
@@ -85,7 +85,7 @@ jobs:
 
       - name: Publish Release
         if: success()
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.version }}
           body_path: changelog.md
