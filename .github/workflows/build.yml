@@ -27,6 +27,7 @@ jobs:
   build:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: windows-latest
@@ -69,6 +70,8 @@ jobs:
             cross_arch: x64
 
     name: Build ${{ matrix.os }}-${{ matrix.arch }}${{ matrix.cross_arch && format('+{0}', matrix.cross_arch) || '' }}${{ matrix.format && '-' || '' }}${{ matrix.format || '' }}
+    # Unsigned or failed macOS must not cancel Windows/Linux or skip the rolling Pre-release.
+    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
 
     steps:
       - name: Checkout
@@ -184,7 +187,7 @@ jobs:
             changelog.md
 
   pre-release:
-    if: github.event.inputs.channel != 'stable'
+    if: always() && github.event.inputs.channel != 'stable'
     needs: [build]
     runs-on: ubuntu-latest
     steps:
@@ -196,6 +199,19 @@ jobs:
         with:
           path: bin/
           merge-multiple: true
+
+      - name: Require Windows and Linux packages
+        shell: bash
+        run: |
+          shopt -s nullglob
+          win=(bin/dist/*setup.exe bin/dist/*portable.7z)
+          linux=(bin/dist/*.deb bin/dist/*.rpm bin/dist/*.pkg.tar.xz)
+          if [ ${#win[@]} -eq 0 ] || [ ${#linux[@]} -eq 0 ]; then
+            echo "Windows and Linux packages are required to publish Pre-release"
+            printf 'win=%s linux=%s\n' "${#win[@]}" "${#linux[@]}"
+            exit 1
+          fi
+          printf '%s\n' "${win[@]}" "${linux[@]}"
 
       # The service installs an update only if its SHA-256 is listed here
       - name: Checksums
