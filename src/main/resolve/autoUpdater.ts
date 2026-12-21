@@ -15,45 +15,70 @@ import { t } from '../utils/i18n'
 import { getAppConfig } from '../config/app'
 import { installAppUpdate } from '../service/api'
 import { ElevationCancelledError, startElevated } from '../utils/elevation'
+import {
+  AppReleaseChannel,
+  isRemoteVersionNewer,
+  latestYmlUrl,
+  releaseChannelFromApi,
+  releaseDownloadBaseUrl,
+  releaseTagApiUrl
+} from '../utils/githubRelease'
 
 let downloadCancelToken: CancelTokenSource | null = null
 
 export async function checkUpdate(): Promise<AppVersion | undefined> {
   const { 'mixed-port': mixedPort = 0 } = (await getRuntimeConfig()) ?? {}
-  const url = 'https://github.com/coolcoala/koala-clash/releases/latest/download/latest.yml'
-  const res = await axios.get(url, {
-    headers: { 'Content-Type': 'application/octet-stream' },
-    ...(mixedPort != 0 && {
-      proxy: {
-        protocol: 'http',
-        host: '127.0.0.1',
-        port: mixedPort
-      }
-    }),
-    responseType: 'text'
-  })
+  let res
+  try {
+    res = await axios.get(latestYmlUrl(), {
+      headers: { 'Content-Type': 'application/octet-stream' },
+      ...(mixedPort != 0 && {
+        proxy: {
+          protocol: 'http',
+          host: '127.0.0.1',
+          port: mixedPort
+        }
+      }),
+      responseType: 'text',
+      // No Latest yet → 404; treat as "no update" rather than a hard failure
+      validateStatus: (status) => status === 200 || status === 404
+    })
+  } catch (e) {
+    if (axios.isAxiosError(e) && e.response?.status === 404) return undefined
+    throw e
+  }
+  if (res.status === 404 || !res.data) return undefined
   const latest = parseYaml<AppVersion>(res.data)
-  return isNewerVersion(latest.version, app.getVersion()) ? latest : undefined
+  if (!latest?.version) return undefined
+  return isRemoteVersionNewer(latest.version, app.getVersion()) ? latest : undefined
 }
 
-// Releases are x.y.z. An older latest release, e.g. under a build made after it, is no update;
-// versions in another form are only told apart.
-export function isNewerVersion(version: string, than: string): boolean {
-  const parse = (v: string): number[] | undefined => {
-    const parts = v.split('.')
-    return parts.length === 3 && parts.every((p) => /^\d+$/.test(p)) ? parts.map(Number) : undefined
+export async function getAppReleaseChannel(): Promise<AppReleaseChannel> {
+  const version = app.getVersion()
+  const { 'mixed-port': mixedPort = 0 } = (await getRuntimeConfig()) ?? {}
+  try {
+    const res = await axios.get(releaseTagApiUrl(version), {
+      headers: { Accept: 'application/vnd.github.v3+json' },
+      ...(mixedPort != 0 && {
+        proxy: {
+          protocol: 'http',
+          host: '127.0.0.1',
+          port: mixedPort
+        }
+      }),
+      validateStatus: (status) => status === 200 || status === 404
+    })
+    if (res.status === 404) return 'unknown'
+    return releaseChannelFromApi(res.data)
+  } catch {
+    return 'unknown'
   }
-  const a = parse(version)
-  const b = parse(than)
-  if (!a || !b) return version !== than
-  const i = a.findIndex((n, j) => n !== b[j])
-  return i !== -1 && a[i] > b[i]
 }
 
 export async function downloadAndInstallUpdate(version: string): Promise<void> {
   const { 'mixed-port': mixedPort = 0 } = (await getRuntimeConfig()) ?? {}
   const releaseTag = version
-  const baseUrl = `https://github.com/coolcoala/koala-clash/releases/download/${releaseTag}/`
+  const baseUrl = releaseDownloadBaseUrl(releaseTag)
   const fileMap = {
     'win32-x64': `Koala.Clash_x64-setup.exe`,
     'win32-arm64': `Koala.Clash_arm64-setup.exe`,
@@ -69,7 +94,7 @@ export async function downloadAndInstallUpdate(version: string): Promise<void> {
   }
   downloadCancelToken = axios.CancelToken.source()
 
-  const apiUrl = `https://api.github.com/repos/coolcoala/koala-clash/releases/tags/${releaseTag}`
+  const apiUrl = releaseTagApiUrl(releaseTag)
   const apiRequestConfig: AxiosRequestConfig = {
     headers: { Accept: 'application/vnd.github.v3+json' },
     ...(mixedPort != 0 && {
@@ -94,6 +119,10 @@ export async function downloadAndInstallUpdate(version: string): Promise<void> {
     const matchedAsset = assets.find((a) => a.name === file)
     if (!matchedAsset || !matchedAsset.digest) {
       throw new Error(`${t('error.sha256NotFound')}: "${file}"`)
+    }
+    // Refuse installing a Pre-release through the auto-updater (Latest channel only)
+    if (releaseRes.data.prerelease === true) {
+      throw new Error(t('error.autoUpdateNotSupported'))
     }
     const expectedHash = matchedAsset.digest.split(':')[1].toLowerCase()
 

@@ -164,13 +164,17 @@ const ProfileItem: React.FC<Props> = (props) => {
         showDivider: false,
         variant: 'default'
       },
-      {
-        key: 'edit-file',
-        label: t('profile.editFile'),
-        icon: <FileText />,
-        showDivider: false,
-        variant: 'default'
-      },
+      ...(info.editProfileFile === true
+        ? [
+            {
+              key: 'edit-file',
+              label: t('profile.editFile'),
+              icon: <FileText />,
+              showDivider: false,
+              variant: 'default' as const
+            }
+          ]
+        : []),
       {
         key: 'edit-rules',
         label: t('profile.editRule'),
@@ -178,13 +182,17 @@ const ProfileItem: React.FC<Props> = (props) => {
         showDivider: false,
         variant: 'default'
       },
-      {
-        key: 'open-file',
-        label: t('profile.openFile'),
-        icon: <FolderOpen />,
-        showDivider: true,
-        variant: 'default'
-      },
+      ...(info.editProfileFile === true
+        ? [
+            {
+              key: 'open-file',
+              label: t('profile.openFile'),
+              icon: <FolderOpen />,
+              showDivider: true,
+              variant: 'default' as const
+            }
+          ]
+        : []),
       {
         key: 'delete',
         label: t('profile.delete'),

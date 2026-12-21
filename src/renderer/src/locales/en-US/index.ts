@@ -691,7 +691,9 @@ export default {
       resetButton: 'Reset…',
       resetTitle: 'Reset Koala Clash?',
       resetDescription: "All profiles and settings will be deleted. This can't be undone.",
-      resetConfirm: 'Reset everything'
+      resetConfirm: 'Reset everything',
+      releaseChannelPrerelease: 'Pre-release',
+      releaseChannelLatest: 'Latest'
     }
   },
 

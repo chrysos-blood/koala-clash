@@ -17,7 +17,9 @@
 - [x] Bundled Mihomo v1.19.35 with SHA-256 verification and optional alpha builds
 
 The stable release and its per-platform digests are pinned in `scripts/prepare.mjs` and
-`scripts/mihomo-checksums.json`. To test only the network engine, run
+`scripts/mihomo-checksums.json`. Windows x64 builds ship official `amd64-v2` as the default
+core and `amd64-v3` for CPUs that can run it; `amd64-v1` stays as a fallback. The installer
+does not pick the core from the build machine CPU. To test only the network engine, run
 `node scripts/prepare.mjs --core-only` followed by `bun run test`.
 
 On macOS, Lightweight mode can unload the hidden window after 30 seconds. When the

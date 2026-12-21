@@ -407,6 +407,10 @@ export async function checkUpdate(): Promise<AppVersion | undefined> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('checkUpdate'))
 }
 
+export async function getAppReleaseChannel(): Promise<'prerelease' | 'latest' | 'unknown'> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getAppReleaseChannel'))
+}
+
 export async function downloadAndInstallUpdate(version: string): Promise<void> {
   return ipcErrorWrapper(
     await window.electron.ipcRenderer.invoke('downloadAndInstallUpdate', version)

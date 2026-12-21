@@ -1,16 +1,24 @@
 import axios, { AxiosRequestConfig } from 'axios'
 import AdmZip from 'adm-zip'
 import { gunzipSync } from 'zlib'
-import { mkdir, rename, writeFile } from 'fs/promises'
+import { copyFile, mkdir, rename, writeFile } from 'fs/promises'
 import path from 'path'
 import { downloadedCoreDir } from '../utils/dirs'
 import { t } from '../utils/i18n'
+import {
+  WINDOWS_AMD64_DEFAULT_LEVEL,
+  WINDOWS_AMD64_LEVELS,
+  ensureWindowsAmd64Core,
+  isWindowsAmd64,
+  windowsAmd64AssetName,
+  windowsAmd64VariantFile
+} from './windowsAmd64Core'
 
 const ALPHA_RELEASE_URL = 'https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha'
 
 // The same assets scripts/prepare.mjs bundles into builds that opt into the alpha core
 const ALPHA_ASSETS: Record<string, string> = {
-  'win32-x64': 'mihomo-windows-amd64-v1',
+  'win32-x64': 'mihomo-windows-amd64-v2',
   'win32-arm64': 'mihomo-windows-arm64',
   'darwin-x64': 'mihomo-darwin-amd64-v1',
   'darwin-arm64': 'mihomo-darwin-arm64',
@@ -39,8 +47,39 @@ export async function downloadAlphaCore(proxyPort: number): Promise<void> {
     ...requestConfig,
     responseType: 'text'
   })
+  const release = version.trim()
+  await mkdir(downloadedCoreDir(), { recursive: true })
+
+  if (isWindowsAmd64()) {
+    for (const level of WINDOWS_AMD64_LEVELS) {
+      const levelAsset = windowsAmd64AssetName(level)
+      const { data: archive } = await axios.get<Buffer>(
+        `${ALPHA_RELEASE_URL}/${levelAsset}-${release}.zip`,
+        { ...requestConfig, responseType: 'arraybuffer' }
+      )
+      const binary = new AdmZip(archive).readFile(`${levelAsset}.exe`)
+      if (!binary) {
+        throw new Error(`${levelAsset}.exe: ENOENT`)
+      }
+      const variant = path.join(downloadedCoreDir(), windowsAmd64VariantFile('mihomo-alpha', level))
+      await writeFile(`${variant}.tmp`, binary, { mode: 0o755 })
+      await rename(`${variant}.tmp`, variant)
+    }
+    const fallback = path.join(
+      downloadedCoreDir(),
+      windowsAmd64VariantFile('mihomo-alpha', WINDOWS_AMD64_DEFAULT_LEVEL)
+    )
+    const target = path.join(downloadedCoreDir(), 'mihomo-alpha.exe')
+    await copyFile(fallback, `${target}.tmp`)
+    await rename(`${target}.tmp`, target)
+    await ensureWindowsAmd64Core('mihomo-alpha').catch(() => {
+      // The default v2 alpha binary is already in place if the v3 probe crashes.
+    })
+    return
+  }
+
   const { data: archive } = await axios.get<Buffer>(
-    `${ALPHA_RELEASE_URL}/${asset}-${version.trim()}.${isWin ? 'zip' : 'gz'}`,
+    `${ALPHA_RELEASE_URL}/${asset}-${release}.${isWin ? 'zip' : 'gz'}`,
     { ...requestConfig, responseType: 'arraybuffer' }
   )
   const binary = isWin ? new AdmZip(archive).readFile(`${asset}.exe`) : gunzipSync(archive)
@@ -49,7 +88,6 @@ export async function downloadAlphaCore(proxyPort: number): Promise<void> {
   }
 
   const target = path.join(downloadedCoreDir(), `mihomo-alpha${isWin ? '.exe' : ''}`)
-  await mkdir(downloadedCoreDir(), { recursive: true })
   // A binary cut off mid-write must never pass for an installed core
   await writeFile(`${target}.tmp`, binary, { mode: 0o755 })
   await rename(`${target}.tmp`, target)

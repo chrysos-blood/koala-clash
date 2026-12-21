@@ -28,8 +28,11 @@ const MIHOMO_ALPHA_VERSION_URL =
 const MIHOMO_ALPHA_URL_PREFIX = `https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha`
 let MIHOMO_ALPHA_VERSION
 
+const WINDOWS_AMD64_LEVELS = ['v1', 'v2', 'v3']
+const WINDOWS_AMD64_DEFAULT_LEVEL = 'v2'
+
 const MIHOMO_ALPHA_MAP = {
-  'win32-x64': 'mihomo-windows-amd64-v1',
+  'win32-x64': 'mihomo-windows-amd64-v2',
   'win32-arm64': 'mihomo-windows-arm64',
   'darwin-x64': 'mihomo-darwin-amd64-v1',
   'darwin-arm64': 'mihomo-darwin-arm64',
@@ -57,7 +60,7 @@ const MIHOMO_VERSION = 'v1.19.35'
 const MIHOMO_URL_PREFIX = `https://github.com/MetaCubeX/mihomo/releases/download`
 
 const MIHOMO_MAP = {
-  'win32-x64': 'mihomo-windows-amd64-v1',
+  'win32-x64': 'mihomo-windows-amd64-v2',
   'win32-arm64': 'mihomo-windows-arm64',
   'darwin-x64': 'mihomo-darwin-amd64-v1',
   'darwin-arm64': 'mihomo-darwin-arm64',
@@ -87,50 +90,63 @@ fs.rmSync(path.join(cwd, 'extra', 'files', 'geoip.metadb'), { force: true })
 /**
  * core info
  */
-function MihomoAlpha() {
-  const name = MIHOMO_ALPHA_MAP[`${platform}-${arch}`]
+function sidecarInfo(kind, name, version, urlPrefix) {
   const isWin = platform === 'win32'
   const urlExt = isWin ? 'zip' : 'gz'
-  const downloadURL = `${MIHOMO_ALPHA_URL_PREFIX}/${name}-${MIHOMO_ALPHA_VERSION}.${urlExt}`
+  const downloadURL = `${urlPrefix}/${name}-${version}.${urlExt}`
   const exeFile = `${name}${isWin ? '.exe' : ''}`
-  const zipFile = `${name}-${MIHOMO_ALPHA_VERSION}.${urlExt}`
+  const zipFile = `${name}-${version}.${urlExt}`
+  const targetBase = kind === 'mihomo-alpha' ? 'mihomo-alpha' : 'mihomo'
 
   return {
-    name: 'mihomo-alpha',
-    targetFile: `mihomo-alpha${isWin ? '.exe' : ''}`,
+    name: kind,
+    targetFile: `${targetBase}${isWin ? '.exe' : ''}`,
     exeFile,
     zipFile,
-    downloadURL
+    downloadURL,
+    verifyChecksum: kind === 'mihomo'
   }
 }
 
-function mihomo() {
-  const name = MIHOMO_MAP[`${platform}-${arch}`]
-  const isWin = platform === 'win32'
-  const urlExt = isWin ? 'zip' : 'gz'
-  const downloadURL = `${MIHOMO_URL_PREFIX}/${MIHOMO_VERSION}/${name}-${MIHOMO_VERSION}.${urlExt}`
-  const exeFile = `${name}${isWin ? '.exe' : ''}`
-  const zipFile = `${name}-${MIHOMO_VERSION}.${urlExt}`
+function MihomoAlpha() {
+  return sidecarInfo(
+    'mihomo-alpha',
+    MIHOMO_ALPHA_MAP[`${platform}-${arch}`],
+    MIHOMO_ALPHA_VERSION,
+    MIHOMO_ALPHA_URL_PREFIX
+  )
+}
 
-  return {
-    name: 'mihomo',
-    targetFile: `mihomo${isWin ? '.exe' : ''}`,
-    exeFile,
-    zipFile,
-    downloadURL
-  }
+function mihomo() {
+  return sidecarInfo(
+    'mihomo',
+    MIHOMO_MAP[`${platform}-${arch}`],
+    MIHOMO_VERSION,
+    `${MIHOMO_URL_PREFIX}/${MIHOMO_VERSION}`
+  )
+}
+
+function windowsAmd64Sidecars(kind, version, urlPrefix) {
+  return WINDOWS_AMD64_LEVELS.map((level) => {
+    const info = sidecarInfo(kind, `mihomo-windows-amd64-${level}`, version, urlPrefix)
+    const prefix = kind === 'mihomo-alpha' ? 'mihomo-alpha' : 'mihomo'
+    return {
+      ...info,
+      targetFile: `${prefix}-amd64-${level}.exe`
+    }
+  })
 }
 /**
  * download sidecar and rename
  */
 async function resolveSidecar(binInfo) {
-  const { name, targetFile, zipFile, exeFile, downloadURL } = binInfo
+  const { targetFile, zipFile, exeFile, downloadURL } = binInfo
 
   const sidecarDir = path.join(cwd, 'extra', 'sidecar')
   const sidecarPath = path.join(sidecarDir, targetFile)
 
   fs.mkdirSync(sidecarDir, { recursive: true })
-  const tempDir = path.join(TEMP_DIR, name)
+  const tempDir = path.join(TEMP_DIR, zipFile)
   const tempZip = path.join(tempDir, zipFile)
   const tempExe = path.join(tempDir, exeFile)
 
@@ -142,7 +158,7 @@ async function resolveSidecar(binInfo) {
 
     const archive = fs.readFileSync(tempZip)
     if (
-      name === 'mihomo' &&
+      binInfo.verifyChecksum &&
       createHash('sha256').update(archive).digest('hex') !== digests[zipFile]
     ) {
       throw new Error('Mihomo checksum mismatch for ' + zipFile)
@@ -298,13 +314,46 @@ const tasks = [
   },
   {
     name: 'mihomo-alpha',
-    func: () => getLatestAlphaVersion().then(() => resolveSidecar(MihomoAlpha())),
+    func: () =>
+      getLatestAlphaVersion().then(async () => {
+        if (platform === 'win32' && arch === 'x64') {
+          for (const info of windowsAmd64Sidecars(
+            'mihomo-alpha',
+            MIHOMO_ALPHA_VERSION,
+            MIHOMO_ALPHA_URL_PREFIX
+          )) {
+            await resolveSidecar(info)
+          }
+          fs.copyFileSync(
+            path.join(cwd, 'extra', 'sidecar', `mihomo-alpha-amd64-${WINDOWS_AMD64_DEFAULT_LEVEL}.exe`),
+            path.join(cwd, 'extra', 'sidecar', 'mihomo-alpha.exe')
+          )
+          return
+        }
+        await resolveSidecar(MihomoAlpha())
+      }),
     retry: 5,
     alphaOnly: true
   },
   {
     name: 'mihomo',
-    func: () => resolveSidecar(mihomo()),
+    func: async () => {
+      if (platform === 'win32' && arch === 'x64') {
+        for (const info of windowsAmd64Sidecars(
+          'mihomo',
+          MIHOMO_VERSION,
+          `${MIHOMO_URL_PREFIX}/${MIHOMO_VERSION}`
+        )) {
+          await resolveSidecar(info)
+        }
+        fs.copyFileSync(
+          path.join(cwd, 'extra', 'sidecar', `mihomo-amd64-${WINDOWS_AMD64_DEFAULT_LEVEL}.exe`),
+          path.join(cwd, 'extra', 'sidecar', 'mihomo.exe')
+        )
+        return
+      }
+      await resolveSidecar(mihomo())
+    },
     retry: 5
   },
   { name: 'mmdb', func: resolveMmdb, retry: 5 },

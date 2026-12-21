@@ -4,5 +4,7 @@
   "mihomo-linux-amd64-v1-v1.19.35.gz": "9380a643f794c115f4ac25ee6a78267e88992290222dea2b3e3523ae5e622ccb",
   "mihomo-linux-arm64-v1.19.35.gz": "c905e5b269be631c0b0335ea23e26693d168f01ffc6bedcd818f6e7fa86fcf94",
   "mihomo-windows-amd64-v1-v1.19.35.zip": "41c6bb95874d4975a4438e7afbebbb148cfc3167bf81d421a7243ceb9a338962",
+  "mihomo-windows-amd64-v2-v1.19.35.zip": "51fbb44fc87c9a2f0f39b2734525114599120e9b2a0c604b921dc26a1c041186",
+  "mihomo-windows-amd64-v3-v1.19.35.zip": "a19205467081988a79f82b07f0f12f39ee646f9f56b9e3c985d5f5ba674ff961",
   "mihomo-windows-arm64-v1.19.35.zip": "1c97ca17a867bad9a5052cb3a3e2773c7ae6da814acb662c6047549ed7c243d2"
 }

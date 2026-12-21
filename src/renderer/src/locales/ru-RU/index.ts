@@ -700,7 +700,9 @@ export default {
       resetButton: 'Сбросить…',
       resetTitle: 'Сбросить Koala Clash?',
       resetDescription: 'Все профили и настройки удалятся. Отменить нельзя.',
-      resetConfirm: 'Сбросить всё'
+      resetConfirm: 'Сбросить всё',
+      releaseChannelPrerelease: 'Pre-release',
+      releaseChannelLatest: 'Latest'
     }
   },
 

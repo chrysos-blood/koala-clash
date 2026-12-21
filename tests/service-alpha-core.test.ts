@@ -46,6 +46,9 @@ vi.mock('../src/main/core/runtimeConfig', () => ({
   getRuntimeConfigStr: async () => 'mode: rule'
 }))
 vi.mock('../src/main/core/alphaCore', () => ({}))
+vi.mock('../src/main/core/windowsAmd64Core', () => ({
+  ensureWindowsAmd64Core: async () => {}
+}))
 vi.mock('../src/main/service/api', () => ({
   test: vi.fn(),
   startCore: start,

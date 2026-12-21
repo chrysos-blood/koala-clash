@@ -38,6 +38,11 @@ vi.mock('../src/main/utils/dirs', () => ({
 }))
 vi.mock('../src/main/config/app', () => ({ getAppConfig: async () => ({}), patchAppConfig }))
 vi.mock('../src/main/config/controledMihomo', () => ({}))
+vi.mock('../src/main/sys/autoRun', () => ({
+  checkAutoRun: vi.fn(async () => false),
+  enableAutoRun: vi.fn(),
+  disableAutoRun: vi.fn()
+}))
 vi.mock('../src/main/core/manager', () => ({ waitForCoreStart: vi.fn(), testConfigFile: vi.fn() }))
 vi.mock('../src/main/core/runtimeConfig', () => ({ getRuntimeConfig: vi.fn() }))
 vi.mock('../src/main/core/mihomoApi', () => ({ mihomoHotReloadConfig: reload }))

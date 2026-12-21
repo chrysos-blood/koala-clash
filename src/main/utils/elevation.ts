@@ -3,14 +3,11 @@ import path from 'path'
 import { promisify } from 'util'
 import { patchAppConfig } from '../config/app'
 import { t } from './i18n'
+import { ELEVATION_DECLINED_ARG } from './elevationArgs'
 
 const execFilePromise = promisify(execFile)
 
-/**
- * Argument the app is relaunched with when the user dismisses the UAC prompt.
- * It suppresses the elevation attempt for that run, before the refusal is persisted.
- */
-export const ELEVATION_DECLINED_ARG = 'elevation-declined'
+export { ELEVATION_DECLINED_ARG }
 
 /**
  * Remember that the user refused to elevate, so the request is not repeated on every launch,

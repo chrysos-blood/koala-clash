@@ -11,7 +11,8 @@ import ConfirmModal from '@renderer/components/base/base-confirm'
 import { useUpdaterStore } from '@renderer/store/updater-store'
 import { startTour } from '@renderer/utils/driver'
 import { version } from '@renderer/utils/init'
-import { checkUpdate, mihomoVersion, resetAppConfig } from '@renderer/utils/ipc'
+import { checkUpdate, getAppReleaseChannel, mihomoVersion, resetAppConfig } from '@renderer/utils/ipc'
+import { Badge } from '@renderer/components/ui/badge'
 import logo from '@renderer/assets/logo.png'
 import { Group, Row, Section } from '../ui'
 
@@ -19,6 +20,10 @@ const AboutSection: React.FC = () => {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { data: coreVersion } = useSWR('mihomoVersion', mihomoVersion)
+  const { data: releaseChannel } = useSWR('getAppReleaseChannel', getAppReleaseChannel, {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false
+  })
   const [checking, setChecking] = useState(false)
   const [checkedAt, setCheckedAt] = useState<string | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -47,11 +52,19 @@ const AboutSection: React.FC = () => {
           <img src={logo} alt="" className="size-14 shrink-0 rounded-2xl" />
           <div className="min-w-0 flex-1">
             <div className="text-lg leading-6 font-semibold">Koala Clash</div>
-            <div className="text-[13px] text-muted-foreground tabular-nums select-text">
-              {t('settings.about.versions', {
-                app: version,
-                core: coreVersion?.version?.replace(/^v/, '') ?? '…'
-              })}
+            <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground tabular-nums select-text">
+              <span>
+                {t('settings.about.versions', {
+                  app: version,
+                  core: coreVersion?.version?.replace(/^v/, '') ?? '…'
+                })}
+              </span>
+              {releaseChannel === 'prerelease' && (
+                <Badge variant="secondary">{t('settings.about.releaseChannelPrerelease')}</Badge>
+              )}
+              {releaseChannel === 'latest' && (
+                <Badge variant="outline">{t('settings.about.releaseChannelLatest')}</Badge>
+              )}
             </div>
             <div aria-live="polite" className="mt-0.5 h-4 text-xs text-muted-foreground">
               {checkedAt && (
@@ -82,7 +95,7 @@ const AboutSection: React.FC = () => {
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => window.open('https://github.com/coolcoala/koala-clash')}
+            onClick={() => window.open('https://github.com/chrysos-blood/koala-clash')}
           >
             <ExternalLink />
             GitHub

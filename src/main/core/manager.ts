@@ -64,6 +64,7 @@ import { isOsascriptCancelled, isPkexecDismissed } from '../utils/elevation'
 import { RotatingLog } from '../utils/logs'
 import { CoreError, getCoreState, reportCoreError, setCoreStatus } from './status'
 import { downloadAlphaCore } from './alphaCore'
+import { ensureWindowsAmd64Core } from './windowsAmd64Core'
 import { defaultTunConfig } from '../utils/template'
 
 const ctlParam = process.platform === 'win32' ? '-ext-ctl-pipe' : '-ext-ctl-unix'
@@ -245,6 +246,9 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
     corePermissionMode = 'elevated'
   } = await getAppConfig()
   const core = selected === 'mihomo-alpha' ? selected : 'mihomo'
+  await ensureWindowsAmd64Core(core).catch(() => {
+    // A crashed v3 probe must not abort startup while the packaged v2 core is still present.
+  })
   const { current } = await getProfileConfig()
 
   // A detached core outlives the app, which the service does on its own for the core it runs
@@ -894,6 +898,11 @@ async function checkProfile(corePath?: string): Promise<void> {
 // Throws a 'config-invalid' CoreError with mihomo's reasons when it rejects the config
 export async function testConfigFile(configPath: string, testCorePath?: string): Promise<void> {
   const { core = 'mihomo' } = await getAppConfig()
+  if (!testCorePath) {
+    await ensureWindowsAmd64Core(core === 'mihomo-alpha' ? 'mihomo-alpha' : 'mihomo').catch(() => {
+      // Keep the already packaged core if the level probe itself fails.
+    })
+  }
   // A core the service runs is never an alpha core the app downloaded, which may be older
   const corePath = testCorePath ?? (serviceCore ? bundledCorePath(core) : mihomoCorePath(core))
   const execFilePromise = promisify(execFile)

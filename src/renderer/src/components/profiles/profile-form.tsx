@@ -137,6 +137,7 @@ export function DownloadOptions(props: {
   onUseProxyChange: (v: boolean) => void
   ua: string
   onUaChange: (ua: string) => void
+  showUa?: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
   return (
@@ -150,17 +151,19 @@ export function DownloadOptions(props: {
           onChange={props.onUseProxyChange}
         />
       </Group>
-      <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor="profile-ua">{t('profile.customUA')}</FieldLabel>
-        <Input
-          id="profile-ua"
-          spellCheck={false}
-          className="h-9 font-mono text-[12.5px] md:text-[12.5px]"
-          placeholder={`koala-clash/${version}`}
-          value={props.ua}
-          onChange={(e) => props.onUaChange(e.target.value)}
-        />
-      </div>
+      {props.showUa === true && (
+        <div className="flex flex-col gap-1.5">
+          <FieldLabel htmlFor="profile-ua">{t('profile.customUA')}</FieldLabel>
+          <Input
+            id="profile-ua"
+            spellCheck={false}
+            className="h-9 font-mono text-[12.5px] md:text-[12.5px]"
+            placeholder={`koala-clash/${version}`}
+            value={props.ua}
+            onChange={(e) => props.onUaChange(e.target.value)}
+          />
+        </div>
+      )}
     </>
   )
 }

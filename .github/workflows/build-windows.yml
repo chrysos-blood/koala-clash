@@ -1,0 +1,68 @@
+# Windows-only package build for feature-branch testing.
+# Uploads NSIS/7z as workflow artifacts only — never creates tags or GitHub Releases.
+name: Build Windows
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - 'cursor/**'
+      - 'sync-1.7.5-fork'
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            format: nsis
+          - arch: x64
+            format: 7z
+    name: Windows ${{ matrix.arch }}-${{ matrix.format }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install Dependencies and Prepare
+        env:
+          ELECTRON_INSTALL_ARCH: ${{ matrix.arch }}
+        shell: bash
+        run: |
+          SKIP_PREPARE=1 bun install --frozen-lockfile
+          bun run prepare --${{ matrix.arch }}
+
+      - name: Build
+        shell: bash
+        run: bun run build:win ${{ matrix.format }} --${{ matrix.arch }}
+
+      - name: Add Portable Flag
+        if: matrix.format == '7z'
+        shell: pwsh
+        run: |
+          New-Item -Path "PORTABLE" -ItemType File
+          Get-ChildItem dist/*portable.7z | ForEach-Object {
+            7z a $_.FullName PORTABLE
+          }
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}-${{ matrix.format }}
+          path: |
+            dist/[Kk]oala?[Cc]lash*
+            !dist/*.plist
+            !dist/*blockmap*

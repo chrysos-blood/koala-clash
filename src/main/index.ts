@@ -15,9 +15,15 @@ import { createElevateTaskSync, elevateTaskRunsThisAppSync, syncTaskLauncherSync
 import { syncAutoRun } from './sys/autoRun'
 import { prepareService } from './service/setup'
 import { initProfileUpdater } from './core/profileUpdater'
-import { existsSync, writeFileSync } from 'fs'
-import { isPortable, taskDir } from './utils/dirs'
+import { existsSync, watch, writeFileSync, type FSWatcher } from 'fs'
+import { taskDir } from './utils/dirs'
 import { declineElevation, ELEVATION_DECLINED_ARG } from './utils/elevation'
+import {
+  parkInstallConfigWhenYieldingLock,
+  prepareElevateTaskHandoffArgs,
+  resolveInstallConfigDeepLinkForPrimary,
+  takePendingInstallConfigDeepLink
+} from './utils/installConfigDeepLink'
 import { t } from './utils/i18n'
 import {
   cancelLightweightMode,
@@ -51,10 +57,8 @@ if (process.platform === 'win32' && !is.dev) {
   }
 }
 
-// The migration that moves installed Windows builds to the service runs later, in init()
-const serviceMode =
-  syncConfig.corePermissionMode === 'service' ||
-  (process.platform === 'win32' && !isPortable() && syncConfig.serviceModeMigrated === undefined)
+// This fork keeps elevation as the Windows default. Service mode stays opt-in.
+const serviceMode = syncConfig.corePermissionMode === 'service'
 
 if (
   process.platform === 'win32' &&
@@ -68,11 +72,12 @@ if (
     createElevateTaskSync()
   } catch (createError) {
     try {
-      if (process.argv.slice(1).length > 0) {
-        writeFileSync(path.join(taskDir(), 'param.txt'), process.argv.slice(1).join(' '))
-      } else {
-        writeFileSync(path.join(taskDir(), 'param.txt'), 'empty')
-      }
+      // Keep protocol deep links out of param.txt: the logon launcher re-injects that
+      // file on every boot. Park install-config in a one-shot pending file instead.
+      writeFileSync(
+        path.join(taskDir(), 'param.txt'),
+        prepareElevateTaskHandoffArgs(taskDir(), process.argv.slice(1))
+      )
       if (!existsSync(path.join(taskDir(), 'koala-clash-run.exe'))) {
         throw new Error('koala-clash-run.exe not found', { cause: createError })
       } else if (!elevateTaskRunsThisAppSync()) {
@@ -95,7 +100,48 @@ if (process.platform === 'win32' && is.dev) {
 const gotTheLock = app.requestSingleInstanceLock()
 
 if (!gotTheLock) {
-  app.quit()
+  try {
+    if (process.platform === 'win32') {
+      parkInstallConfigWhenYieldingLock(taskDir(), process.argv)
+    }
+  } catch {
+    // ignore
+  }
+  app.exit(0)
+}
+
+function consumePendingInstallConfigDeepLink(): void {
+  if (process.platform !== 'win32') return
+  try {
+    const url = takePendingInstallConfigDeepLink(taskDir())
+    if (url) queueDeepLink(url)
+  } catch {
+    // ignore
+  }
+}
+
+let pendingInstallConfigWatcher: FSWatcher | null = null
+
+function startPendingInstallConfigWatcher(): void {
+  if (process.platform !== 'win32' || pendingInstallConfigWatcher) return
+  try {
+    const dir = taskDir()
+    pendingInstallConfigWatcher = watch(dir, (_eventType, filename) => {
+      if (!filename) return
+      const name = filename.toString()
+      if (name !== 'pending-install-config.txt' && !name.endsWith('pending-install-config.txt')) {
+        return
+      }
+      setTimeout(() => {
+        consumePendingInstallConfigDeepLink()
+      }, 50)
+    })
+    pendingInstallConfigWatcher.on('error', () => {
+      // ignore watcher failures; second-instance + focus still poll
+    })
+  } catch {
+    // ignore
+  }
 }
 
 export function customRelaunch(): void {
@@ -131,7 +177,16 @@ function getDeepLinkFromArgs(argv: string[]): string | undefined {
 
 app.on('second-instance', async (_event, commandline) => {
   showMainWindow()
-  const url = getDeepLinkFromArgs(commandline)
+  let url: string | null
+  try {
+    url = resolveInstallConfigDeepLinkForPrimary({
+      argv: commandline,
+      taskDirectory: taskDir()
+    })
+  } catch {
+    url = getDeepLinkFromArgs(commandline) ?? null
+  }
+  if (!url) url = getDeepLinkFromArgs(commandline) ?? null
   if (url) {
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
       await handleDeepLink(url)
@@ -270,7 +325,17 @@ app.whenReady().then(async () => {
     }
   }
 
-  const createWindowPromise = createWindow(appConfig, getDeepLinkFromArgs(process.argv))
+  let initialDeepLink = getDeepLinkFromArgs(process.argv)
+  if (process.platform === 'win32') {
+    if (!initialDeepLink) {
+      initialDeepLink = takePendingInstallConfigDeepLink(taskDir()) ?? undefined
+    } else {
+      takePendingInstallConfigDeepLink(taskDir())
+    }
+    startPendingInstallConfigWatcher()
+  }
+
+  const createWindowPromise = createWindow(appConfig, initialDeepLink)
 
   let coreStarted = false
 

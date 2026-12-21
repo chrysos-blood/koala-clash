@@ -21,7 +21,17 @@ export function setTray(icon: Tray | null): void {
 export let needsFirstRunAdmin = false
 
 export function setNeedsFirstRunAdmin(value: boolean): void {
+  const wasActive = needsFirstRunAdmin
   needsFirstRunAdmin = value
+  if (wasActive && !value) {
+    void import('./utils/deferredInstallConfig').then(({ takeDeferredInstallConfigDeepLink }) => {
+      const url = takeDeferredInstallConfigDeepLink()
+      if (!url) return
+      void import('./mainWindow').then(({ handleDeepLink }) => {
+        void handleDeepLink(url)
+      })
+    })
+  }
 }
 
 export let notQuitDialog = false

@@ -30,6 +30,9 @@ vi.mock('../src/main/config/controledMihomo', () => ({
 vi.mock('../src/main/core/factory', () => ({ generateProfile: async () => ({ logLevel: 'info' }) }))
 vi.mock('../src/main/core/runtimeConfig', () => ({ getRuntimeConfigStr: yaml }))
 vi.mock('../src/main/core/alphaCore', () => ({}))
+vi.mock('../src/main/core/windowsAmd64Core', () => ({
+  ensureWindowsAmd64Core: async () => {}
+}))
 vi.mock('../src/main/service/api', () => ({
   test: vi.fn(),
   startCore: start,

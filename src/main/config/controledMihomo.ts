@@ -1,6 +1,6 @@
 import { controledMihomoConfigPath } from '../utils/dirs'
-import { writeFile } from 'fs/promises'
 import { stringifyYaml } from '../utils/yaml'
+import { safeWriteTextFile } from '../utils/safeWriteFile'
 import { generateProfile } from '../core/factory'
 import { getControledMihomoConfig } from './mihomoStore'
 import { PORT_KEYS } from './ports'
@@ -36,7 +36,7 @@ export async function removeLegacyControledMihomoKeys(): Promise<void> {
   if (!staleKeys.length && !staleTun) return
   for (const key of staleKeys) delete config[key]
   if (staleTun) controledMihomoConfig.tun = { enable: tun?.enable ?? false }
-  await writeFile(controledMihomoConfigPath(), stringifyYaml(controledMihomoConfig), 'utf-8')
+  await safeWriteTextFile(controledMihomoConfigPath(), stringifyYaml(controledMihomoConfig))
 }
 
 export async function patchControledMihomoConfig(patch: Partial<MihomoConfig>): Promise<void> {
@@ -45,7 +45,7 @@ export async function patchControledMihomoConfig(patch: Partial<MihomoConfig>): 
   const patchToMerge = JSON.parse(JSON.stringify(patch)) as Partial<MihomoConfig>
   deepMerge(controledMihomoConfig, patchToMerge)
   const { logLevel, ports } = await generateProfile()
-  await writeFile(controledMihomoConfigPath(), stringifyYaml(controledMihomoConfig), 'utf-8')
+  await safeWriteTextFile(controledMihomoConfigPath(), stringifyYaml(controledMihomoConfig))
 
   const currentTunEnabled = controledMihomoConfig.tun?.enable ?? false
   if (currentTunEnabled !== previousTunEnabled) {

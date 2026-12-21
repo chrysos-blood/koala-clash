@@ -217,6 +217,7 @@ const ProfileSettingsModal: React.FC<Props> = (props) => {
                   onUseProxyChange={setUseProxy}
                   ua={ua}
                   onUaChange={setUa}
+                  showUa={item.editProfileFile === true}
                 />
               </div>
             </Disclosure>

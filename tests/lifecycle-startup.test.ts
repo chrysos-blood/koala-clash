@@ -39,6 +39,9 @@ vi.mock('../src/main/config/controledMihomo', () => ({
   getControledMihomoConfig: async () => ({})
 }))
 vi.mock('../src/main/sys/dns', () => ({ recoverDNS: vi.fn(), setPublicDNS: vi.fn() }))
+vi.mock('../src/main/core/windowsAmd64Core', () => ({
+  ensureWindowsAmd64Core: async () => {}
+}))
 vi.mock('../src/main/core/factory', () => ({ generateProfile: async () => ({ logLevel: 'info' }) }))
 vi.mock('../src/main/core/status', () => ({ setCoreStatus }))
 vi.mock('../src/main/core/mihomoApi', () => ({

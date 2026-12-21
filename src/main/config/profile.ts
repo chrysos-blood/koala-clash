@@ -30,6 +30,13 @@ import { decodeHeaderText } from '../utils/headers'
 import { getHWID, getDeviceOS, getOSVersion, getDeviceModel } from '../utils/deviceInfo'
 import { t } from '../utils/i18n'
 import { downloadCustomCss, saveCustomCss } from '../resolve/theme'
+import { checkAutoRun, disableAutoRun, enableAutoRun } from '../sys/autoRun'
+import {
+  applySubscriptionAppSettings,
+  parseEditProfileFileHeader,
+  parseSubscriptionAppSettings,
+  type ParsedSubscriptionAppSetting
+} from './subscriptionAppSettings'
 import {
   applyProfilePatch,
   diffProfile,
@@ -137,7 +144,7 @@ export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> 
   checkDuplicateUrl(before, source)
 
   // Network requests stay outside the lock. No files are written until the item is rechecked.
-  const { item: newItem, data, css, hwidLimitSupportUrl } = await createProfile(source)
+  const { item: newItem, data, css, hwidLimitSupportUrl, appSettings } = await createProfile(source)
   await withProfileLock(async () => {
     const config = await getProfileConfig()
     // A removal, settings edit or another completed refresh invalidates the pending result.
@@ -173,6 +180,17 @@ export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> 
       await enforceGlobalModeRestriction(newItem.id)
       await applyProfileAppSettings(newItem.id)
       await patchAppConfig({ customTheme: newItem.customCss || 'default.css' })
+      mainWindow?.webContents.send('appConfigUpdated')
+    }
+
+    if ((await getProfileConfig()).current === newItem.id && appSettings.length > 0) {
+      await applySubscriptionAppSettings(appSettings, {
+        getAppConfig,
+        patchAppConfig,
+        checkAutoRun,
+        enableAutoRun,
+        disableAutoRun
+      })
       mainWindow?.webContents.send('appConfigUpdated')
     }
 
@@ -309,11 +327,18 @@ async function downloadLogoAsBase64(
 // HWID limit while updating an existing subscription; the profile is still updated in that case.
 export async function createProfile(
   item: Partial<ProfileItem>
-): Promise<{ item: ProfileItem; data: string; css?: string; hwidLimitSupportUrl?: string }> {
+): Promise<{
+  item: ProfileItem
+  data: string
+  css?: string
+  hwidLimitSupportUrl?: string
+  appSettings: ParsedSubscriptionAppSetting[]
+}> {
   const id = item.id || randomUUID()
   let hwidLimitSupportUrl: string | undefined
   let data = item.file ?? ''
   let css: string | undefined
+  let appSettings: ParsedSubscriptionAppSetting[] = []
   const newItem = {
     id,
     name:
@@ -326,7 +351,8 @@ export async function createProfile(
     interval: item.interval || 0,
     customInterval: item.customInterval || undefined,
     useProxy: item.useProxy || false,
-    updated: new Date().getTime()
+    updated: new Date().getTime(),
+    editProfileFile: item.editProfileFile
   } as ProfileItem
   switch (newItem.type) {
     case 'remote': {
@@ -370,6 +396,11 @@ export async function createProfile(
 
       data = res.data
       const headers = res.headers
+      appSettings = parseSubscriptionAppSettings(headers as Record<string, unknown>)
+      newItem.editProfileFile = parseEditProfileFileHeader(
+        headers as Record<string, unknown>,
+        newItem.editProfileFile
+      )
       const hwidLimitKey = Object.keys(headers).find((k) =>
         k.toLowerCase().endsWith('x-hwid-limit')
       )
@@ -530,7 +561,7 @@ export async function createProfile(
       break
     }
   }
-  return { item: newItem, data, css, hwidLimitSupportUrl }
+  return { item: newItem, data, css, hwidLimitSupportUrl, appSettings }
 }
 
 function verifyProfileStr(data: string): void {

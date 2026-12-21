@@ -44,6 +44,9 @@ vi.mock('../src/main/utils/dirs', () => ({
   mihomoTestDir: () => join(folder, 'test'),
   rulePath: () => join(folder, 'rules.yaml')
 }))
+vi.mock('../src/main/core/windowsAmd64Core', () => ({
+  ensureWindowsAmd64Core: async () => {}
+}))
 vi.mock('../src/main/windowState', () => ({ mainWindow: null, customTrayWindow: null, tray: null }))
 vi.mock('../src/main/utils/safeSend', () => ({ safeSend: messages }))
 vi.mock('../src/main/service/manager', () => ({}))

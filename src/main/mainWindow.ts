@@ -17,7 +17,13 @@ import { t, getLanguage } from './utils/i18n'
 import { canUseStatus, startStatusHelper } from './statusHelper'
 import { getProfileConfig } from './config/profileStore'
 import { loadWithRecovery } from './utils/windowRecovery'
-import { mainWindow, setMainWindow, setNotQuitDialog, showError } from './windowState'
+import { mainWindow, needsFirstRunAdmin, setMainWindow, setNotQuitDialog, showError } from './windowState'
+import {
+  deferInstallConfigDeepLink,
+  isInstallConfigDeepLink,
+  shouldDeferInstallConfig
+} from './utils/deferredInstallConfig'
+import { shouldShowInstallConfigConfirm } from './utils/installConfigDeepLink'
 
 let quitTimeout: NodeJS.Timeout | null = null
 let creating: Promise<BrowserWindow> | undefined
@@ -141,11 +147,25 @@ export async function handleDeepLink(url: string): Promise<void> {
   const urlObj = new URL(url)
   switch (urlObj.host) {
     case 'install-config': {
+      if (shouldDeferInstallConfig(needsFirstRunAdmin) && isInstallConfigDeepLink(url)) {
+        deferInstallConfigDeepLink(url)
+        return
+      }
       try {
         const profileUrl = urlObj.searchParams.get('url')
         const profileName = urlObj.searchParams.get('name')
         if (!profileUrl) {
           throw new Error(t('error.missingUrlParam'))
+        }
+
+        const { items } = await getProfileConfig()
+        if (
+          !shouldShowInstallConfigConfirm({
+            profileUrl,
+            existingItems: items
+          })
+        ) {
+          return
         }
 
         const confirmed = await showProfileInstallConfirm(profileUrl, profileName)

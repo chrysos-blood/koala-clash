@@ -23,7 +23,7 @@ type TrayClickAction = 'menu' | 'window' | 'connect'
 interface AppConfig {
   core: 'mihomo' | 'mihomo-alpha'
   corePermissionMode?: 'elevated' | 'service'
-  // Set once 1.7.0 has moved Windows to the service, so a user can switch back for good
+  // Set once the fork has recorded the Windows permission default (elevation, not service)
   serviceModeMigrated?: boolean
   elevationDeclined?: boolean
   serviceAuthKey?: string
@@ -121,6 +121,8 @@ interface ProfileItem {
   expandProxyGroups?: boolean
   // from the `extended-tray-menu` header; sets `useCustomTrayMenu` like expandProxyGroups above
   extendedTrayMenu?: boolean
+  // from `edit-profile-file` (true/false); sticky when the header disappears; default hidden
+  editProfileFile?: boolean
   // from the `ping-display` header; while set it replaces the app setting of the same name
   pingDisplay?: PingDisplay
   customCss?: string
