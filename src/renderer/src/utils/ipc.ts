@@ -358,6 +358,10 @@ export async function installedCores(): Promise<AppConfig['core'][]> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('installedCores'))
 }
 
+export async function windowsAmd64CoreLevel(): Promise<'v1' | 'v2' | 'v3' | null> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('windowsAmd64CoreLevel'))
+}
+
 export async function downloadAlphaCore(): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('downloadAlphaCore'))
 }

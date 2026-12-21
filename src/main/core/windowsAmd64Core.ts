@@ -103,6 +103,47 @@ function markerPath(core: 'mihomo' | 'mihomo-alpha'): string {
   return path.join(dataDir(), 'sidecar', `${core}.amd64-level`)
 }
 
+export function isWindowsAmd64Level(value: string): value is WindowsAmd64Level {
+  return (WINDOWS_AMD64_LEVELS as readonly string[]).includes(value)
+}
+
+function activeCorePath(core: 'mihomo' | 'mihomo-alpha'): string {
+  const active = bundledCorePath(core)
+  const downloadedActive = path.join(downloadedCoreDir(), path.basename(active))
+  return core === 'mihomo-alpha' && !existsSync(active) && existsSync(downloadedActive)
+    ? downloadedActive
+    : active
+}
+
+// The level of the binary the selector installed. A matching variant hash is the
+// same file the selector copied; the marker is what the selector wrote afterwards.
+export async function selectedWindowsAmd64Level(
+  core: 'mihomo' | 'mihomo-alpha',
+  deps: {
+    hash?: (file: string) => Promise<string | undefined>
+  } = {}
+): Promise<WindowsAmd64Level | undefined> {
+  if (!isWindowsAmd64()) return undefined
+
+  const hash = deps.hash ?? fileHash
+  const activeHash = await hash(activeCorePath(core))
+  if (activeHash) {
+    for (const level of WINDOWS_AMD64_LEVELS) {
+      const candidate = variantCandidates(core, level).find((file) => existsSync(file))
+      if (!candidate) continue
+      if ((await hash(candidate)) === activeHash) return level
+    }
+  }
+
+  try {
+    const marked = (await readFile(markerPath(core), 'utf8')).trim()
+    if (isWindowsAmd64Level(marked)) return marked
+  } catch {
+    // The selector has not recorded a level yet.
+  }
+  return undefined
+}
+
 export async function ensureWindowsAmd64Core(
   core: 'mihomo' | 'mihomo-alpha',
   deps: {
@@ -114,12 +155,7 @@ export async function ensureWindowsAmd64Core(
 
   const probe = deps.probe ?? probeCoreBinary
   const hash = deps.hash ?? fileHash
-  const active = bundledCorePath(core)
-  const downloadedActive = path.join(downloadedCoreDir(), path.basename(active))
-  const activePath =
-    core === 'mihomo-alpha' && !existsSync(active) && existsSync(downloadedActive)
-      ? downloadedActive
-      : active
+  const activePath = activeCorePath(core)
 
   const runnable: Partial<Record<WindowsAmd64Level, boolean>> = {}
   const variantPaths: Partial<Record<WindowsAmd64Level, string>> = {}

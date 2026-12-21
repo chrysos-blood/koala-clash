@@ -20,6 +20,8 @@ import {
   ensureWindowsAmd64Core,
   isIllegalInstructionFailure,
   isWindowsAmd64,
+  isWindowsAmd64Level,
+  selectedWindowsAmd64Level,
   probeCoreBinary,
   shouldReplaceActiveCore,
   windowsAmd64AssetName,
@@ -157,5 +159,43 @@ describe('Windows amd64 Mihomo asset selection', () => {
 
     expect(await readFile(active, 'utf8')).toBe('packaged-v2-core')
     expect(await readFile(join(dirs.root, 'sidecar', 'mihomo.amd64-level'), 'utf8')).toBe('v2')
+  })
+
+  it('reads the selected level from the same variant the selector installed', async () => {
+    if (!isWindowsAmd64()) return
+
+    dirs.root = await mkdtemp(join(tmpdir(), 'koala-amd64-level-'))
+    const sidecar = join(dirs.root, 'sidecar')
+    await mkdir(sidecar, { recursive: true })
+    await writeFile(join(sidecar, 'mihomo-amd64-v3.exe'), 'packaged-v3-core')
+    await writeFile(join(sidecar, 'mihomo-amd64-v2.exe'), 'packaged-v2-core')
+    await writeFile(join(sidecar, 'mihomo.exe'), 'packaged-v3-core')
+    await writeFile(join(sidecar, 'mihomo.amd64-level'), 'v2')
+
+    expect(
+      await selectedWindowsAmd64Level('mihomo', {
+        hash: async (file) => (await readFile(file)).toString('hex')
+      })
+    ).toBe('v3')
+  })
+
+  it('falls back to the selector marker when the active core was upgraded', async () => {
+    if (!isWindowsAmd64()) return
+
+    dirs.root = await mkdtemp(join(tmpdir(), 'koala-amd64-marker-'))
+    const sidecar = join(dirs.root, 'sidecar')
+    await mkdir(sidecar, { recursive: true })
+    await writeFile(join(sidecar, 'mihomo-amd64-v3.exe'), 'packaged-v3-core')
+    await writeFile(join(sidecar, 'mihomo-amd64-v2.exe'), 'packaged-v2-core')
+    await writeFile(join(sidecar, 'mihomo.exe'), 'self-upgraded-core')
+    await writeFile(join(sidecar, 'mihomo.amd64-level'), 'v3')
+
+    expect(isWindowsAmd64Level('v3')).toBe(true)
+    expect(isWindowsAmd64Level('amd64')).toBe(false)
+    expect(
+      await selectedWindowsAmd64Level('mihomo', {
+        hash: async (file) => (await readFile(file)).toString('hex')
+      })
+    ).toBe('v3')
   })
 })

@@ -31,6 +31,7 @@ import {
   mihomoApplyLogLevel,
   mihomoUpgrade,
   mihomoVersion,
+  windowsAmd64CoreLevel,
   notDialogQuit,
   onIpc,
   relaunchApp,
@@ -71,6 +72,10 @@ const CoreSection: React.FC = () => {
   const { ipv6 = false, 'log-level': controledLogLevel = 'info' } = controledMihomoConfig || {}
 
   const { data: version, mutate: mutateVersion } = useSWR('mihomoVersion', mihomoVersion)
+  const { data: coreLevel, mutate: mutateCoreLevel } = useSWR(
+    'windowsAmd64CoreLevel',
+    windowsAmd64CoreLevel
+  )
   const { data: cores, mutate: mutateCores } = useSWR('installedCores', installedCores)
   // After an update the app fetches the selected alpha core on its own, while the stable one runs
   const { data: fetchingAlpha, mutate: mutateFetching } = useSWR('alphaFetching', alphaFetching)
@@ -80,8 +85,9 @@ const CoreSection: React.FC = () => {
         mutateFetching()
         mutateCores()
         mutateVersion()
+        mutateCoreLevel()
       }),
-    [mutateFetching, mutateCores, mutateVersion]
+    [mutateFetching, mutateCores, mutateVersion, mutateCoreLevel]
   )
   const { data: logLevelInfo, mutate: mutateLogLevel } = useSWR(
     'getEffectiveLogLevel',
@@ -120,6 +126,7 @@ const CoreSection: React.FC = () => {
       await patchAppConfig(patch)
       await restartCore()
       await mutateVersion()
+      await mutateCoreLevel()
     } catch (e) {
       toast.error(`${e}`)
     }
@@ -158,6 +165,7 @@ const CoreSection: React.FC = () => {
       await mihomoUpgrade()
       setTimeout(() => {
         mutateVersion()
+        mutateCoreLevel()
       }, 2000)
     } catch (e) {
       if (typeof e === 'string' && e.includes('already using latest version')) {
@@ -267,7 +275,12 @@ const CoreSection: React.FC = () => {
                     </span>
                   )
                 : version?.version &&
-                  t('settings.core.version', { version: version.version.replace(/^v/, '') })
+                  (coreLevel
+                    ? t('settings.core.versionWithBuild', {
+                        version: version.version.replace(/^v/, ''),
+                        level: coreLevel
+                      })
+                    : t('settings.core.version', { version: version.version.replace(/^v/, '') }))
           }
           control={
             <>

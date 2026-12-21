@@ -523,6 +523,7 @@ export default {
       build: 'Build',
       core: 'mihomo core',
       version: 'Version {{version}}',
+      versionWithBuild: 'Version {{version}} · amd64 {{level}}',
       stable: 'Stable',
       alpha: 'Alpha',
       notDownloaded: 'not downloaded',
@@ -682,6 +683,7 @@ export default {
     about: {
       title: 'About',
       versions: 'Version {{app}} · mihomo {{core}}',
+      versionsWithBuild: 'Version {{app}} · mihomo {{core}} · amd64 {{level}}',
       checkUpdates: 'Check for updates',
       upToDate: 'Up to date · checked at {{time}}',
       tour: 'Take the tour',

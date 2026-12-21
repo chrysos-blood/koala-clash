@@ -63,6 +63,7 @@ import {
   isAlphaFetching,
   listInstalledCores
 } from '../core/manager'
+import { selectedWindowsAmd64Level } from '../core/windowsAmd64Core'
 import { getCoreState } from '../core/status'
 import { triggerSysProxy } from '../sys/sysproxy'
 import {
@@ -247,6 +248,14 @@ export function registerIpcMainHandlers(): void {
   ipcMain.handle('restartService', () => ipcErrorWrapper(restartService)())
   ipcMain.handle('stopService', () => ipcErrorWrapper(stopService)())
   ipcMain.handle('installedCores', ipcErrorWrapper(listInstalledCores))
+  ipcMain.handle(
+    'windowsAmd64CoreLevel',
+    ipcErrorWrapper(async () => {
+      const { core = 'mihomo' } = await getAppConfig()
+      const name = core === 'mihomo-alpha' ? 'mihomo-alpha' : 'mihomo'
+      return (await selectedWindowsAmd64Level(name)) ?? null
+    })
+  )
   ipcMain.handle('downloadAlphaCore', () => ipcErrorWrapper(downloadAlpha)())
   ipcMain.handle('alphaFetching', () => isAlphaFetching())
   ipcMain.handle('getFilePath', (_e, ext) => getFilePath(ext))

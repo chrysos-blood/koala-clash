@@ -11,7 +11,13 @@ import ConfirmModal from '@renderer/components/base/base-confirm'
 import { useUpdaterStore } from '@renderer/store/updater-store'
 import { startTour } from '@renderer/utils/driver'
 import { version } from '@renderer/utils/init'
-import { checkUpdate, getAppReleaseChannel, mihomoVersion, resetAppConfig } from '@renderer/utils/ipc'
+import {
+  checkUpdate,
+  getAppReleaseChannel,
+  mihomoVersion,
+  resetAppConfig,
+  windowsAmd64CoreLevel
+} from '@renderer/utils/ipc'
 import { Badge } from '@renderer/components/ui/badge'
 import logo from '@renderer/assets/logo.png'
 import { Group, Row, Section } from '../ui'
@@ -20,6 +26,7 @@ const AboutSection: React.FC = () => {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { data: coreVersion } = useSWR('mihomoVersion', mihomoVersion)
+  const { data: coreLevel } = useSWR('windowsAmd64CoreLevel', windowsAmd64CoreLevel)
   const { data: releaseChannel } = useSWR('getAppReleaseChannel', getAppReleaseChannel, {
     revalidateOnFocus: false,
     shouldRetryOnError: false
@@ -54,10 +61,16 @@ const AboutSection: React.FC = () => {
             <div className="text-lg leading-6 font-semibold">Koala Clash</div>
             <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground tabular-nums select-text">
               <span>
-                {t('settings.about.versions', {
-                  app: version,
-                  core: coreVersion?.version?.replace(/^v/, '') ?? '…'
-                })}
+                {coreLevel
+                  ? t('settings.about.versionsWithBuild', {
+                      app: version,
+                      core: coreVersion?.version?.replace(/^v/, '') ?? '…',
+                      level: coreLevel
+                    })
+                  : t('settings.about.versions', {
+                      app: version,
+                      core: coreVersion?.version?.replace(/^v/, '') ?? '…'
+                    })}
               </span>
               {releaseChannel === 'prerelease' && (
                 <Badge variant="secondary">{t('settings.about.releaseChannelPrerelease')}</Badge>

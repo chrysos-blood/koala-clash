@@ -531,6 +531,7 @@ export default {
       build: 'Сборка',
       core: 'Ядро mihomo',
       version: 'Версия {{version}}',
+      versionWithBuild: 'Версия {{version}} · amd64 {{level}}',
       stable: 'Стабильная',
       alpha: 'Альфа',
       notDownloaded: 'не скачана',
@@ -691,6 +692,7 @@ export default {
     about: {
       title: 'О программе',
       versions: 'Версия {{app}} · mihomo {{core}}',
+      versionsWithBuild: 'Версия {{app}} · mihomo {{core}} · amd64 {{level}}',
       checkUpdates: 'Проверить обновления',
       upToDate: 'Установлена последняя версия · проверено в {{time}}',
       tour: 'Обучение',
